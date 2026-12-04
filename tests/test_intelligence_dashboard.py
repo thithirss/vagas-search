@@ -62,12 +62,14 @@ class IntelligenceDashboardTests(unittest.TestCase):
             result = {'running': [], 'recent': []}
         elif path == '/api/pending':
             result = [{
-                'id': 10, 'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme',
+                'id': 10, 'ids': [10], 'host': '', 'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme',
+                'jobs': [{'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme', 'status': 'pending_question', 'url': ''}],
                 'question': 'Experiência com Python?', 'field_type': 'text', 'options': [],
                 'suggested': '', 'created_at': '2026-11-27T10:00:00', 'is_note': False,
                 'job_status': 'pending_question',
             }, {
-                'id': 11, 'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme',
+                'id': 11, 'ids': [11], 'host': '', 'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme',
+                'jobs': [{'job_id': 'job-pending', 'title': 'Backend', 'company': 'Acme', 'status': 'pending_question', 'url': ''}],
                 'question': 'Pretensão salarial?', 'field_type': 'text', 'options': [],
                 'suggested': '', 'created_at': '2026-11-27T10:00:00', 'is_note': False,
                 'job_status': 'pending_question',
@@ -144,7 +146,6 @@ class IntelligenceDashboardTests(unittest.TestCase):
 
     def test_all_pending_answers_are_sent_with_one_click(self):
         self.page.evaluate("location.hash = '#/pendencias'")
-        self.page.locator('.pending-job summary').click()
         fields = self.page.locator('.pending-question .ans')
         fields.nth(0).fill('5 anos')
         fields.nth(1).fill('R$ 8.000')

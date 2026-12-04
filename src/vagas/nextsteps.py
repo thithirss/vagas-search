@@ -190,6 +190,29 @@ def refinish(db, log=console.print) -> list[str]:
     return out
 
 
+FIT_RETRY_HOURS = 2
+FIT_MAX_TRIES = 4
+
+
+def fit_tries(db, rid: int) -> tuple[int, str]:
+    v = db.kv_get(f"fit_try:{rid}") or ""
+    n, _, at = v.partition("|")
+    return (int(n) if n.isdigit() else 0), at
+
+
+def fit_retry_due(db, r) -> bool:
+    """Teste ainda não feito: nunca tentado, ou falhou e já passou o intervalo (até FIT_MAX_TRIES tentativas)."""
+    if not (r["auto_state"] or ""):
+        return True
+    n, at = fit_tries(db, r["id"])
+    if n >= FIT_MAX_TRIES:
+        return False
+    try:
+        return not at or datetime.fromisoformat(at) + timedelta(hours=FIT_RETRY_HOURS) <= datetime.now()
+    except ValueError:
+        return True
+
+
 def fit_cultural(db, browser, profile: dict, log=console.print) -> int:
     """Questionários de autodescrição da Gupy que o bot responde sozinho, sem IA: Fit Cultural e Mapeamento comportamental."""
     from . import fitcultural
@@ -200,8 +223,11 @@ def fit_cultural(db, browser, profile: dict, log=console.print) -> int:
         return 0
     n = 0
     rows = db.conn.execute(f"SELECT * FROM email_responses WHERE kind IN ({','.join('?' * len(kinds))}) AND COALESCE(done,0)=0 "
-                           "AND COALESCE(auto_state,'')='' AND COALESCE(action_url,'')!='' AND action_url LIKE '%gupy%' "
+                           "AND COALESCE(action_url,'')!='' AND action_url LIKE '%gupy%' "
                            "ORDER BY received_at DESC", kinds).fetchall()
+    # 26/11: uma falha gravava auto_state e o teste nunca mais era tentado (3 ficaram parados). Agora tenta de novo
+    # sozinho a cada FIT_RETRY_HOURS, até FIT_MAX_TRIES vezes; só a última falha avisa no Telegram.
+    rows = [r for r in rows if fit_retry_due(db, r)]
     for r in rows:
         page = browser.page()
         kind = r["kind"]
@@ -230,6 +256,11 @@ def fit_cultural(db, browser, profile: dict, log=console.print) -> int:
                  "already": "a Gupy já mostra o teste respondido ✅" + waiting,
                  "unverified": "respondido pelo bot até o Finalizar, mas a Gupy ainda não mostra ✅ — confira pelo link",
                  "gone": "candidatura encerrada (o link leva para a página de vagas)"}.get(res, res[8:])
+        tries = fit_tries(db, r["id"])[0] + (0 if done else 1)
+        if not done:
+            db.kv_set(f"fit_try:{r['id']}", f"{tries}|{datetime.now().isoformat(timespec='seconds')}")
+            if tries < FIT_MAX_TRIES:
+                state = f"{state} · tento de novo sozinho em {FIT_RETRY_HOURS} h ({tries}/{FIT_MAX_TRIES})"
         db.conn.execute("UPDATE email_responses SET auto_state=?, done=? WHERE id=?", (state[:200], 1 if done else 0, r["id"]))
         db.conn.commit()
         log(f"[cyan]etapas:[/] {label} {r['company']}: {state}")
@@ -247,7 +278,7 @@ def fit_cultural(db, browser, profile: dict, log=console.print) -> int:
                        "com ✅. Abra o link e confira:\n" + fmt_step(dict(r)))
             elif res == "gone":
                 b.send(f"🧭 <b>{title}: {_e(state)}.")
-            else:
+            elif tries >= FIT_MAX_TRIES:
                 b.send(f"⚠️ <b>{_e(label)}</b> — {_e(r['company'])}: não consegui responder sozinho ({_e(state)}).\n"
                        + fmt_step(dict(r)), buttons=_done_btn(dict(r)))
         n += 1

@@ -201,14 +201,16 @@ class TelegramBot:
         self.send("\n".join(out))
 
     def cmd_pendencias(self, arg: str = "") -> None:
-        rows = self._data().pending()
+        rows = self._data().pending_groups()
         if not rows:
             return self.send("🙌 Nada precisa de você agora.")
         out = [f"🙋 <b>{len(rows)} pendências</b> (resolva no painel)"]
         for p in rows[:12]:
             q = re.sub(r"\s*(em:)?\s*https?://\S+", "", p["question"]).strip()
             link = f' <a href="{e(p["url"])}">abrir</a>' if p.get("url") else ""
-            who = f"<i>{e(p['company'])}</i>: " if p.get("company") else ""
+            n = len(p.get("jobs") or [])
+            who = (f"<i>{e(p['host'] or 'várias')}</i> · {n} vagas: " if n > 1
+                   else (f"<i>{e(p['company'])}</i>: " if p.get("company") else ""))
             out.append(f"• {who}{e(q[:110])}{link}")
         self.send("\n".join(out))
 

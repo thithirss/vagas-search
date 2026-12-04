@@ -207,6 +207,9 @@ class LLMCfg(BaseModel):
     # modelos oferecidos na preparação de entrevista (tela Entrevistas), do mais barato ao mais caro
     prep_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna", "gpt-4.1-mini", "gpt-6.1-terra", "gpt-4.1", "gpt-6.1-sol", "gpt-6-astra"])
     min_answer_confidence: float = 0.6
+    # 3/12: pergunta pendente (sem regra/banco) é respondida pela IA a cada volta do `run` e a vaga volta à fila
+    # (`vagas/autopend.py`); só o que for dado pessoal/documento (always_ask_topics) continua com a pessoa
+    auto_resolve_pending: bool = False
     always_ask_topics: list[str] = Field(default_factory=list)
     # Teto de gasto com IA. 0 = sem teto. O freio degrada em vez de quebrar: sem orçamento,
     # só roda o que é determinístico (classificador de regras, currículo reaproveitado, banco de respostas).
@@ -234,6 +237,9 @@ class LLMCfg(BaseModel):
 
 class ResumeCfg(BaseModel):
     language: str = "auto"
+    # 3/12: true = currículo escrito pela IA para CADA vaga (sem reaproveitar a biblioteca, salvo descrição idêntica);
+    # sem orçamento cai no caminho sem IA de sempre
+    always_tailor: bool = False
     adapt_seniority: bool = True
     # skill_years e years_experience_total do perfil são os REAIS (sênior); por nível usamos uma fração
     seniority_years_factor: dict[str, float] = Field(default_factory=lambda: {"junior": 0.25, "mid": 0.5, "senior": 1.0, "lead": 1.0, "unspecified": 1.0})

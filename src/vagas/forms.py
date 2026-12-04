@@ -88,7 +88,7 @@ SCAN_JS = r"""
     // busca de vagas do site de carreiras ("Search for jobs by title", "search job by location") não é campo de candidatura
     const al = ((el.getAttribute('aria-label') || '') + ' ' + ph + ' ' + (el.getAttribute('name') || '') + ' ' + (el.id || '')).toLowerCase();
     // widget de alerta de vagas (SuccessFactors: "frequência (em dias) de recebimento de alertas") também não
-    if (/alert|frequ[eê]ncia|frequency/.test(al) || el.closest('[class*="alert" i][class*="job" i], [id*="jobalert" i], [id*="job-alert" i], form[id*="alert" i]')) return false;
+    if (/alert|frequ[eê]ncia \(em dias|frequency \(in days|frequ[eê]ncia (de|do) (recebimento|envio)/.test(al) || el.closest('[class*="alert" i][class*="job" i], [id*="jobalert" i], [id*="job-alert" i], form[id*="alert" i]')) return false;
     // FILTROS DE BUSCA DE VAGAS do site da empresa/ATS (abler: "Cargo ou palavras-chave", "Cidade", "Mobilidade" + botão
     // "Pesquisar vagas"): o bloco que contém um botão Pesquisar/Buscar e nenhum botão de candidatar/enviar não é formulário
     {
@@ -115,7 +115,13 @@ SCAN_JS = r"""
 
   const ownLabel = (el) => {
     let t = '';
-    if (el.id) { const l = rootOf(el).querySelector(`label[for="${CSS.escape(el.id)}"]`) || document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) t = textOf(l); }
+    if (el.id) {
+      // pode haver VÁRIOS label[for] (Solides: um é o círculo do radio, vazio; outro leva o texto): vale o primeiro com texto
+      const sel = `label[for="${CSS.escape(el.id)}"]`;
+      const ls = Array.from(rootOf(el).querySelectorAll(sel));
+      if (!ls.length) ls.push(...document.querySelectorAll(sel));
+      for (const l of ls) { t = textOf(l); if (t) break; }
+    }
     if (!t) { const l = el.closest('label'); if (l && l.querySelectorAll('input,select,textarea').length <= 1) { const c = l.cloneNode(true); c.querySelectorAll('input,select,textarea').forEach(x => x.remove()); t = textOf(c); } }
     if (!t && el.getAttribute('aria-labelledby')) t = el.getAttribute('aria-labelledby').split(/\s+/).map(id => textOf(byId(el, id))).join(' ').trim();
     if (!t && el.getAttribute('aria-label')) t = el.getAttribute('aria-label');
@@ -125,7 +131,11 @@ SCAN_JS = r"""
   const containerLabel = (el, stopAt) => {
     let p = el.parentElement;
     let fallback = '';
+    const single = el.matches('input:not([type="radio"]):not([type="checkbox"]), textarea');
     for (let i = 0; i < 6 && p && p !== root && p !== stopAt; i++, p = p.parentElement) {
+      // já há texto no bloco do próprio campo e o nível de cima junta VÁRIOS campos: o rótulo achado lá em cima
+      // seria o de outro campo (typeahead de cidade do LinkedIn recebia "First name")
+      if (single && fallback && /[A-Za-zÀ-ú]{3}/.test(fallback) && p.querySelectorAll('input:not([type="hidden"]), select, textarea').length > 1) break;
       // 1) rótulos de verdade primeiro (label/legend/classes de label ou pergunta)
       for (const c of p.querySelectorAll('label, legend, [class*="label" i], [class*="question" i], [class*="title" i], h2, h3, h4, h5')) {
         if (c.contains(el) || c.querySelector('input,select,textarea')) continue;
@@ -213,6 +223,16 @@ SCAN_JS = r"""
   };
   const optLabel = (e) => {
     let t = ownLabel(e);
+    // LinkedIn Easy Apply: aria-label do radio = a PERGUNTA (igual nas duas opções) e <label for> vazio; "Yes/No" fica num <p> vizinho
+    if (t && e.getAttribute('aria-label') && t === e.getAttribute('aria-label').trim()) {
+      let box = e.parentElement;
+      for (let k = 0; k < 3 && box; k++, box = box.parentElement) {
+        if (box.querySelectorAll('input[type="radio"], input[type="checkbox"]').length !== 1) break;
+        const c = box.cloneNode(true); c.querySelectorAll('input,select,textarea,label:empty').forEach(x => x.remove());
+        const pt = textOf(c);
+        if (pt && pt.length <= 200 && pt !== t) return pt;
+      }
+    }
     if (t) return t;
     let sib = e.nextElementSibling;
     if (sib && !sib.matches('input, select, textarea') && textOf(sib)) return textOf(sib);   // <input><span>Opção</span> (Breezy)
@@ -455,7 +475,8 @@ NEXT_RE = re.compile(
 # candidatura recebida, mas o ATS pede confirmação por e-mail (GeekHunter: "Você precisa confirmar sua candidatura pelo e-mail")
 CONFIRM_EMAIL_RE = re.compile(
     r"confirmar (sua|a) candidatura pelo e-?mail|confirme (sua candidatura|seu e-?mail|o e-?mail)|verifique (seu|o) e-?mail|"
-    r"enviamos um (e-?mail|link) (de confirma|para confirma|para valida)|check your (e-?mail|inbox) to confirm|confirm your (application|email)",
+    r"enviamos um (e-?mail|link) (de confirma|para confirma|para valida)|check your (e-?mail|inbox) to confirm|confirm your (application|email)|"
+    r"finalize sua candidatura (atrav[eé]s|pelo)[^.]{0,20}e-?mail|e-?mail para confirmar sua candidatura",
     re.I,
 )
 BAD_RE = re.compile(r"voltar|back|cancel|sair|descartar|discard|fechar|close|remover|remove|excluir|delete|editar|edit|login|entrar|sign in|cadastr|"
@@ -1605,6 +1626,23 @@ def page_text(scope: Scope, root_selector: str | None = None, limit: int = 20000
         return scope.locator("body").inner_text(timeout=3000)[:limit]
     except Exception:
         return ""
+
+
+def frames_text(page: Page, limit: int = 6000) -> str:
+    """Texto de todos os iframes filhos da página (modal de candidatura embutido: a tela de
+    "Parabéns, você se candidatou" fica dentro do iframe, que o texto da página não enxerga)."""
+    out = []
+    try:
+        for fr in page.frames:
+            if fr == page.main_frame or not (fr.url or "").startswith("http"):
+                continue
+            try:
+                out.append(fr.locator("body").inner_text(timeout=1500)[:limit])
+            except Exception:
+                continue
+    except Exception:
+        return ""
+    return "\n".join(out)
 
 
 ERRORS_JS = r"""

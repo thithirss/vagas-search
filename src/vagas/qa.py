@@ -633,6 +633,13 @@ class QAEngine:
             v = hourly_answer(self.profile, job)
             if v:
                 return v
+        if job is not None and re.match(r"\s*valor (minimo|maximo)\b", nl) and "r$" in (f.label or "").lower() and f.kind in ("text", "number"):
+            # faixa de pretensão em dois campos ("Valor mínimo (R$)"/"Valor máximo (R$)", TOTVS atração de talentos)
+            top = salary_answer(self.profile, job, numeric=True, label=f.label)
+            if top:
+                if "minimo" in nl[:20]:
+                    return str(int(round(int(top) * 0.85, -2)))
+                return top
         if job is not None and SALARY_RE.search(nl) and not re.search(r"\bhora\b|hour", nl):
             # dígitos por padrão: campos com máscara/validação numérica (LinkedIn, InHire, Gupy) aceitam; texto livre também
             v = salary_answer(self.profile, job, numeric=(f.kind != "textarea"), label=f.label)
@@ -905,6 +912,11 @@ class QAEngine:
             if f.kind in ("text", "number") and m:
                 top = 10 if "10" in m.group(0) else 5
                 return str(max(1, round(1 + frac * (top - 1))))
+        # habilidade pedida pela vaga com escala Nenhum..Avançado e o rótulo é só o nome dela (Solides: "Excel")
+        if f.kind == "radio" and 3 <= len(opts) <= 5 and len((f.label or "").strip()) <= 40 \
+                and not re.search(r"ingl[eê]s|english|espanhol|portugu[eê]s|idioma|language", f.label or "", re.I) \
+                and all(any(re.search(p, o, re.I) for o in opts) for p in (r"^nenhum", r"b[áa]sico", r"avan[çc]ado")):
+            return pick_graded(opts, self._skill_frac(f.label, job))
         # escolaridade
         if re.search(r"escolaridade|grau de instrucao|nivel de (escolaridade|formacao|ensino)|formacao academica", nl) and opts:
             ed = (self.profile.get("education") or [{}])[0]

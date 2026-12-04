@@ -119,7 +119,7 @@ class RecoveryBrowserTests(unittest.TestCase):
         with patch('vagas.appliers.linkedin.h.medium'):
             self.assertFalse(_member_page(SimpleNamespace(browser=browser, db=db), self.page, job))
         self.assertEqual(browser.goto.call_count, 2)
-        db.add_pending_question.assert_called_once()
+        db.add_pending_question.assert_not_called()   # 3/12: login caído pausa a fonte; não vira pendência por vaga
 
     def test_cached_login_requirement_does_not_block_logged_in_form(self):
         self.page.set_content('<label>Nome<input></label><label>Email<input></label><button>Enviar</button>')

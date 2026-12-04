@@ -2358,3 +2358,41 @@ stacks:
     url: ''
     status: todo
     year: ''
+  vpn:
+  - name: 'VPN - Virtual Private Network: OpenVPN, IPsec e WireGuard'
+    issuer: Udemy
+    hours: 5
+    url: ''
+    status: todo
+    year: ''
+  - name: 'OpenVPN: Configure um Servidor VPN no Linux'
+    issuer: Udemy
+    hours: 4
+    url: ''
+    status: todo
+    year: ''
+  - name: 'MikroTik RouterOS: VPN (PPTP, L2TP, SSTP e OpenVPN)'
+    issuer: Udemy
+    hours: 6
+    url: ''
+    status: todo
+    year: ''
+  phpunit:
+  - name: Testes Automatizados com PHP e PHPUnit
+    issuer: Udemy
+    hours: 3
+    url: ''
+    status: todo
+    year: ''
+  - name: 'PHPUnit: Testes Automatizados em PHP'
+    issuer: Udemy
+    hours: 2
+    url: ''
+    status: todo
+    year: ''
+  - name: PHP Unit Testing with PHPUnit
+    issuer: Udemy
+    hours: 3
+    url: ''
+    status: todo
+    year: ''

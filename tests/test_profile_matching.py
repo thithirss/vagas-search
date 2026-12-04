@@ -28,12 +28,15 @@ class ProfileMatchingTests(unittest.TestCase):
                    title=title, discovered_at='2026-10-21T10:00:00',
                    classification={'seniority': level, 'fit_score': fit})
 
-    def test_junior_precedes_better_scoring_mid(self):
-        junior = self.job('Dev Júnior', 'junior', 75)
-        mid = self.job('Dev Pleno', 'mid', 95)
-        self.assertEqual(sorted([mid, junior], key=self.pipeline._queue_priority), [junior, mid])
+    def test_mid_precedes_junior(self):
+        # 3/12: pleno primeiro (avança 10,9% × 5,3% do júnior); até 19/11–3/12 era júnior primeiro
+        junior = self.job('Dev Júnior', 'junior', 95)
+        mid = self.job('Dev Pleno', 'mid', 75)
+        self.assertEqual(sorted([junior, mid], key=self.pipeline._queue_priority), [mid, junior])
         self.assertIsNone(self.pipeline._seniority_rejection(mid))
-        self.assertIsNotNone(self.pipeline._seniority_rejection(self.job('Dev Sênior', 'senior')))
+        senior = self.job('Dev Sênior', 'senior', 99)
+        self.assertIsNone(self.pipeline._seniority_rejection(senior))   # 3/12: sênior liberado, mas por último na fila
+        self.assertEqual(sorted([senior, junior, mid], key=self.pipeline._queue_priority)[-1], senior)
 
     def test_searches_prioritize_junior_and_cover_both_sources(self):
         searches = self.settings.all_searches()

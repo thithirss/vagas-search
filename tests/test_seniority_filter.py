@@ -62,7 +62,7 @@ class SeniorityFilterTests(unittest.TestCase):
 
     def test_repository_configuration(self):
         s = load_settings()
-        self.assertEqual(s.filters.allowed_seniorities, ['junior', 'mid', 'unspecified'])
+        self.assertEqual(s.filters.allowed_seniorities, ['junior', 'mid', 'unspecified', 'senior'])   # 3/12: sênior liberado
         self.assertEqual(s.filters.seniority_filter_since.isoformat(), '2026-10-21')
 
     def test_mid_requires_fit_score_when_enabled(self):

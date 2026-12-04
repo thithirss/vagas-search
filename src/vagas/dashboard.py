@@ -55,6 +55,34 @@ def _job(row) -> dict:
     return j
 
 
+GENERIC_LABEL_RE = re.compile(r"^(digite|escreva|insira|informe|preencha)\b.{0,30}(resposta|aqui)|^(sua )?resposta\b|^resposta$", re.I)
+
+
+def is_note(question: str | None, field_type: str | None) -> bool:
+    """Aviso (login, conta em portal, questionário manual) × pergunta de formulário de verdade."""
+    return (field_type in ("link", "email")) or bool(re.search(
+        r"^(o site|a |confirme a candidatura|question[aá]rio d|fa[çc]a login|restaure o login)", question or "", re.I))
+
+
+def _host(url: str | None) -> str:
+    try:
+        return (urlparse(url or "").hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
+
+
+def pending_key(question: str | None, options, job_id: str | None, url: str | None, note: bool) -> tuple:
+    """Chave de agrupamento: aviso = texto (sem link) + site; pergunta = texto + opções, salvo rótulo genérico
+    ("Digite sua resposta aqui"), que só faz sentido dentro da própria vaga."""
+    q = re.sub(r"\s*(em:)?\s*https?://\S+", "", question or "").strip().casefold()
+    if note:
+        return ("note", q, _host(url))
+    opts = options if isinstance(options, str) else json.dumps(options or [], ensure_ascii=False)
+    if GENERIC_LABEL_RE.search(q):
+        return ("q", q, opts, job_id or "")
+    return ("q", q, opts)
+
+
 class Data:
     def __init__(self, settings: Settings):
         self.s = settings
@@ -71,16 +99,19 @@ class Data:
             return {}
 
     def _pending_count(self) -> int:
-        """Conta cargos/avisos pendentes, agrupando publicações repetidas da mesma empresa."""
+        """Quantos cartões a tela "Precisa de você" mostra (mesmo agrupamento de `pending_groups`)."""
         rows = self.db.conn.execute(
-            "SELECT p.id, p.job_id, j.title, j.company FROM pending_questions p "
-            "LEFT JOIN jobs j ON j.id=p.job_id WHERE p.answered_at IS NULL"
+            "SELECT p.job_id, p.question, p.options, p.field_type, p.suggested FROM pending_questions p "
+            "LEFT JOIN jobs j ON j.id=p.job_id WHERE p.answered_at IS NULL AND COALESCE(j.status,'') != 'skipped'"
         ).fetchall()
-        return len({
-            ("job", (r["company"] or "").strip().casefold(), (r["title"] or "").strip().casefold())
-            if r["title"] or r["company"] else ("pending", r["job_id"] or r["id"])
-            for r in rows
-        })
+        keys = set()
+        for r in rows:
+            note = is_note(r["question"], r["field_type"])
+            m = re.search(r"https?://\S+", r["question"] or "")
+            sug = r["suggested"] or ""
+            url = sug if sug.startswith("http") else (m.group(0) if m else "")
+            keys.add(pending_key(r["question"], r["options"], r["job_id"], url, note))
+        return len(keys)
 
     def overview(self) -> dict:
         c = self.db.conn
@@ -135,6 +166,11 @@ class Data:
                 # retornos do e-mail: quantos pedem ação sua (entrevista, teste, etapa) e ainda não foram marcados como feitos
                 "responses_todo": c.execute("SELECT COUNT(*) FROM email_responses WHERE COALESCE(action,'')<>'' AND done=0").fetchone()[0],
                 "responses_positive": c.execute("SELECT COUNT(*) FROM email_responses WHERE status='positivo'").fetchone()[0],
+                # 3/12 (redesenho): a Visão do dia mostra falhas de hoje e fontes em pausa logo no topo
+                "failed_today": len({t["job_id"] for t in ticks if t["kind"] == "failed"}),
+                "paused": [{"source": pl["id"], "label": pl["name"], "until": until}
+                           for pl in PLATFORMS for until in [self.db.kv_get(f"source_block:{pl['id']}") or ""]
+                           if until > datetime.now().isoformat(timespec="seconds")],
             },
             "ticks": ticks, "days": days, "per_day": per_day, "reasons": reasons.most_common(12), "stacks": stacks.most_common(14),
             "ats": {k: dict(v) for k, v in sorted(ats.items(), key=lambda x: -sum(x[1].values()))},
@@ -230,7 +266,7 @@ class Data:
             try: d["options"] = json.loads(d["options"] or "[]")
             except Exception: d["options"] = []
             # aviso (link para criar conta, questionário manual) x pergunta de formulário de verdade
-            d["is_note"] = (d.get("field_type") in ("link", "email")) or bool(re.search(r"^(o site|a |confirme a candidatura|question[aá]rio d)", (d.get("question") or ""), re.I))
+            d["is_note"] = is_note(d.get("question"), d.get("field_type"))
             d["job_status"] = j.status if j else None
             # link para agir: o `suggested` dos avisos guarda a URL; senão a que estiver no texto; senão o site da vaga
             m = re.search(r"https?://\S+", d.get("question") or "")
@@ -246,6 +282,26 @@ class Data:
                 d["suggested"] = "" if d["suggested"].lower() in ("on", "off") else d["suggested"]
             out.append(d)
         return out
+
+    def pending_groups(self) -> list[dict]:
+        """Pendências agrupadas (3/12, pedido do usuário: "logar na área da tech deve ter 300 coisas iguais"):
+        o mesmo aviso no mesmo site, ou a mesma pergunta com as mesmas opções, vira UM cartão com a lista de vagas."""
+        try:
+            self.db.close_stale_pending()
+        except sqlite3.Error:
+            pass
+        groups: dict[tuple, dict] = {}
+        for p in self.pending():
+            key = pending_key(p["question"], p.get("options"), p.get("job_id"), p.get("url"), p["is_note"])
+            g = groups.get(key)
+            if g is None:
+                g = groups[key] = {**p, "ids": [], "jobs": [], "host": _host(p.get("url")) if p["is_note"] else ""}
+            g["ids"].append(p["id"])
+            if p.get("job_id") and all(j["job_id"] != p["job_id"] for j in g["jobs"]):
+                g["jobs"].append({"job_id": p["job_id"], "title": p["title"], "company": p["company"],
+                                  "status": p["job_status"], "url": p.get("job_url") or ""})
+            g["created_at"] = max(g["created_at"] or "", p["created_at"] or "")
+        return sorted(groups.values(), key=lambda g: (-len(g["jobs"]), g["created_at"] or ""), reverse=False)
 
     def dismiss_pending(self, qid: int, skip_job: bool) -> None:
         """Marca a pendência como resolvida; com skip_job=True a vaga é descartada e não volta para a fila."""
@@ -309,13 +365,17 @@ class Data:
         from .qa import AnswerBank
         r = self.db.conn.execute("SELECT * FROM pending_questions WHERE id=?", (qid,)).fetchone()
         if not r: return
-        bank = AnswerBank(self.s.answers_path); bank.add(r["question"], answer, "user", options=json.loads(r["options"] or "[]"))
-        # A mesma pergunta pode estar aberta em várias cópias da vaga. Uma resposta resolve todas
-        # com as mesmas opções; cada vaga só volta à fila quando não restar pergunta pendente nela.
-        matches = self.db.conn.execute(
-            "SELECT id, job_id FROM pending_questions WHERE answered_at IS NULL AND question=? AND options=?",
-            (r["question"], r["options"]),
-        ).fetchall()
+        if GENERIC_LABEL_RE.search((r["question"] or "").strip()):
+            # "Digite sua resposta aqui": o enunciado real está na página; a resposta vale só para esta vaga
+            matches = [r]
+        else:
+            bank = AnswerBank(self.s.answers_path); bank.add(r["question"], answer, "user", options=json.loads(r["options"] or "[]"))
+            # A mesma pergunta pode estar aberta em várias vagas. Uma resposta resolve todas
+            # com as mesmas opções; cada vaga só volta à fila quando não restar pergunta pendente nela.
+            matches = self.db.conn.execute(
+                "SELECT id, job_id FROM pending_questions WHERE answered_at IS NULL AND question=? AND options=?",
+                (r["question"], r["options"]),
+            ).fetchall()
         answered_at = datetime.now().isoformat(timespec="seconds")
         self.db.conn.executemany(
             "UPDATE pending_questions SET answer=?, answered_at=? WHERE id=?",
@@ -1234,7 +1294,7 @@ def serve(settings: Settings, port: int = 8765) -> None:
                 if u.path.startswith("/api/job/"):
                     j = data.job(unquote(u.path[len("/api/job/"):])); return self._json(j) if j else self._json({"error": "não encontrada"}, 404)
                 if u.path == "/api/applications": return self._json(data.applications())
-                if u.path == "/api/pending": return self._json(data.pending())
+                if u.path == "/api/pending": return self._json(data.pending_groups())
                 if u.path == "/api/responses": return self._json(data.responses())
                 if u.path == "/api/interviews":
                     from . import interview
@@ -1340,7 +1400,9 @@ def serve(settings: Settings, port: int = 8765) -> None:
                     res = nextsteps.send_reply(data.db, rid)
                     return self._json({"ok": True, "result": res} if res == "enviado" else {"error": res}, 200 if res == "enviado" else 400)
                 if u.path == "/api/pending/resolved":
-                    data.resolve_pending(int(payload["id"])); return self._json({"ok": True})
+                    for qid in dict.fromkeys(map(int, payload.get("ids") or [payload["id"]])):
+                        data.resolve_pending(qid)
+                    return self._json({"ok": True})
                 if u.path == "/api/accounts/login":
                     site = str(payload.get("site") or "")
                     pl = next((x for x in PLATFORMS if x["id"] == site), None)

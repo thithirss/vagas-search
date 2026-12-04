@@ -3,15 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#3d5afe">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Vagas">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='44' font-size='36' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EV%3C/text%3E%3C/svg%3E">
 <title>Vagas</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light;
@@ -106,7 +104,7 @@ button, input, select { font: inherit; color: inherit; }
 /* destaque do dia */
 .hero { grid-column: span 12; display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 16px; }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
-.hero-main { border-radius: var(--radius); padding: 20px 22px; color: #fff; background: linear-gradient(135deg, #1d4ed8, #4f46e5 60%, #7c3aed); box-shadow: 0 10px 30px rgba(79,70,229,.25); position: relative; overflow: hidden; }
+.hero-main { border-radius: var(--radius); padding: 20px 22px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); position: relative; overflow: hidden; }
 .hero-main::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255,255,255,.08); }
 .hero-main .l { font-size: 13px; opacity: .85; } .hero-main .big { font-size: 52px; font-weight: 700; letter-spacing: -2px; line-height: 1.05; margin-top: 6px; }
 .hero-main .big small { font-size: 18px; font-weight: 500; opacity: .75; letter-spacing: 0; margin-left: 6px; }
@@ -198,7 +196,7 @@ select.st-sel { width: auto; padding: 3px 8px; font-size: 12px; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(660px, 94vw); transform: translateX(105%); transition: transform .25s cubic-bezier(.2,.8,.2,1); z-index: 20; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
 .drawer.open { transform: translateX(0); } .scrim { position: fixed; inset: 0; background: rgba(16,24,40,.35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 15; } .scrim.on { opacity: 1; pointer-events: auto; }
 .drawer .hd { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.drawer .hd h3 { margin: 0; font-size: 17px; font-weight: 600; } .drawer .hd .co { color: var(--ink-2); margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.drawer .hd h2 { margin: 0; font-size: 17px; font-weight: 600; } .drawer .hd .co { color: var(--ink-2); margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .drawer .bd { padding: 4px 22px 30px; overflow: auto; flex: 1; }
 .sec { padding: 16px 0; border-bottom: 1px solid var(--border); } .sec:last-child { border-bottom: 0; } .sec h4 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 7px 12px; font-size: 13px; } .kv > div:nth-child(odd) { color: var(--ink-3); }
@@ -222,7 +220,7 @@ select.st-sel { width: auto; padding: 3px 8px; font-size: 12px; }
 code { font: 12px ui-monospace, Consolas, monospace; background: var(--gray-soft); padding: 1px 5px; border-radius: 5px; }
 dialog.confirm { border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); max-width: 440px; width: 92vw; }
 dialog.confirm::backdrop { background: rgba(16,24,40,.45); }
-dialog.confirm h3 { margin: 0 0 8px; font-size: 16px; } dialog.confirm p { margin: 0 0 18px; color: var(--ink-2); }
+dialog.confirm h2 { margin: 0 0 8px; font-size: 16px; } dialog.confirm p { margin: 0 0 18px; color: var(--ink-2); }
 dialog.confirm .acts { display: flex; justify-content: flex-end; gap: 8px; }
 /* ---------- celular: barra de abas embaixo, tabelas viram cartões, detalhes sobem de baixo ---------- */
 .tabbar, .sheet-more { display: none; }
@@ -398,188 +396,187 @@ dialog.confirm .acts { display: flex; justify-content: flex-end; gap: 8px; }
 .ivx-empty b { color: var(--ink); font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .ivx-ready .bar i, .ivx-progress i { transition: none; } }
 
-/* ================== Tema "claro e vibrante" (2026-11-13) ==================
-   Camada por cima dos estilos de estrutura: mesmos nomes de classe, outra identidade.
-   Cor por assunto: verde = enviadas · laranja = retornos · rosa = pendências · roxo = entrevistas · azul = ação. */
+/* ================== Tema "padrão limpo" (3/12) ==================
+   Camada por cima dos estilos de estrutura (mesmos nomes de classe). Referência: Linear/Vercel.
+   Neutro, fonte do sistema, espaçamento em múltiplos de 4, cor só para status:
+   verde = enviada/ok · âmbar = pede atenção · vermelho = falhou · azul = ação/seleção. */
 :root {
-  --bg: #f5f3ff; --surface: #ffffff; --surface-2: #f8f7fd; --border: #ebe8f6; --border-2: #d9d4ee;
-  --ink: #1c1633; --ink-2: #5b5574; --ink-3: #9a94b0;
-  --accent: #3d5afe; --accent-ink: #ffffff; --accent-soft: #e9edff; --accent-strong: #2a44e0;
-  --green: #12b76a; --green-soft: #dcfaea; --green-ink: #067a46;
-  --orange: #ff8a00; --orange-soft: #fff0dc; --orange-ink: #b45309;
-  --red: #f0447a; --red-soft: #ffe4ee; --red-ink: #c21c56;
-  --pink: #f0447a; --pink-soft: #ffe4ee; --pink-ink: #c21c56;
-  --purple: #8b5cf6; --purple-soft: #efe7ff; --purple-ink: #6d28d9;
-  --gray-soft: #f0eef8; --chart-1: #3d5afe; --chart-2: #c7cffd;
-  --shadow: 0 1px 2px rgba(40, 24, 110, .05), 0 6px 18px -8px rgba(40, 24, 110, .12);
-  --shadow-lg: 0 24px 60px -18px rgba(40, 24, 110, .35);
-  --radius: 22px; --radius-s: 12px; --sidebar: 252px;
-  --font: "Plus Jakarta Sans", Inter, "Segoe UI", system-ui, sans-serif;
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  --bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5; --border: #e4e4e7; --border-2: #d4d4d8;
+  --ink: #18181b; --ink-2: #52525b; --ink-3: #6b6b73;
+  --accent: #2563eb; --accent-ink: #ffffff; --accent-soft: #eff6ff; --accent-strong: #1d4ed8;
+  --green: #16a34a; --green-soft: #f0fdf4; --green-ink: #15803d;
+  --orange: #d97706; --orange-soft: #fffbeb; --orange-ink: #b45309;
+  --red: #dc2626; --red-soft: #fef2f2; --red-ink: #b91c1c;
+  --pink: var(--red); --pink-soft: var(--red-soft); --pink-ink: var(--red-ink);
+  --purple: var(--accent); --purple-soft: var(--accent-soft); --purple-ink: var(--accent-strong);
+  --gray-soft: #f4f4f5; --chart-1: #2563eb; --chart-2: #d4d4d8;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04); --shadow-lg: 0 8px 28px rgba(0, 0, 0, .12);
+  --radius: 10px; --radius-s: 8px; --sidebar: 228px;
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(.2, 0, 0, 1);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0f0b1f; --surface: #1a1530; --surface-2: #221c3b; --border: #2c2548; --border-2: #3b3360;
-  --ink: #f3f0ff; --ink-2: #c3bce0; --ink-3: #8a82ab;
-  --accent: #6b83ff; --accent-soft: #232a5e; --accent-strong: #9aabff;
-  --green-soft: #0d3326; --green-ink: #6ee7b0; --orange-soft: #3b2410; --orange-ink: #ffc069;
-  --red-soft: #3d1426; --red-ink: #ff8fb4; --pink-soft: #3d1426; --pink-ink: #ff8fb4; --purple-soft: #2b1d52; --purple-ink: #c4b0ff;
-  --gray-soft: #241e40; --chart-2: #3a4290;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 8px 24px -10px rgba(0, 0, 0, .6); --shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, .8); } }
+  --bg: #0a0a0b; --surface: #111113; --surface-2: #18181b; --border: #27272a; --border-2: #3f3f46;
+  --ink: #fafafa; --ink-2: #b4b4bb; --ink-3: #8e8e96;
+  --accent: #3b82f6; --accent-soft: #172554; --accent-strong: #93c5fd;
+  --green: #22c55e; --green-soft: #052e16; --green-ink: #4ade80; --orange: #f59e0b; --orange-soft: #2b1a04; --orange-ink: #fbbf24;
+  --red: #ef4444; --red-soft: #2a0b0b; --red-ink: #f87171;
+  --gray-soft: #18181b; --chart-1: #3b82f6; --chart-2: #3f3f46;
+  --shadow: none; --shadow-lg: 0 8px 28px rgba(0, 0, 0, .6); } }
 :root[data-theme="dark"] {
-  --bg: #0f0b1f; --surface: #1a1530; --surface-2: #221c3b; --border: #2c2548; --border-2: #3b3360;
-  --ink: #f3f0ff; --ink-2: #c3bce0; --ink-3: #8a82ab;
-  --accent: #6b83ff; --accent-soft: #232a5e; --accent-strong: #9aabff;
-  --green-soft: #0d3326; --green-ink: #6ee7b0; --orange-soft: #3b2410; --orange-ink: #ffc069;
-  --red-soft: #3d1426; --red-ink: #ff8fb4; --pink-soft: #3d1426; --pink-ink: #ff8fb4; --purple-soft: #2b1d52; --purple-ink: #c4b0ff;
-  --gray-soft: #241e40; --chart-2: #3a4290;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 8px 24px -10px rgba(0, 0, 0, .6); --shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, .8); }
+  --bg: #0a0a0b; --surface: #111113; --surface-2: #18181b; --border: #27272a; --border-2: #3f3f46;
+  --ink: #fafafa; --ink-2: #b4b4bb; --ink-3: #8e8e96;
+  --accent: #3b82f6; --accent-soft: #172554; --accent-strong: #93c5fd;
+  --green: #22c55e; --green-soft: #052e16; --green-ink: #4ade80; --orange: #f59e0b; --orange-soft: #2b1a04; --orange-ink: #fbbf24;
+  --red: #ef4444; --red-soft: #2a0b0b; --red-ink: #f87171;
+  --gray-soft: #18181b; --chart-1: #3b82f6; --chart-2: #3f3f46;
+  --shadow: none; --shadow-lg: 0 8px 28px rgba(0, 0, 0, .6); }
 
-body { font-family: var(--font); font-size: 14.5px; letter-spacing: -.005em;
-  background: radial-gradient(1200px 600px at 100% -10%, color-mix(in srgb, var(--purple) 10%, transparent), transparent 60%),
-              radial-gradient(900px 500px at -10% 110%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%), var(--bg);
-  background-attachment: fixed; }
+body { font-family: var(--font); font-size: 14px; line-height: 1.5; background: var(--bg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font-family: var(--font); }
-a { color: var(--accent-strong); }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+* { scrollbar-width: thin; scrollbar-color: var(--border-2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 8px; border: 3px solid var(--bg); }
 
-/* menu lateral flutuante */
-.app { grid-template-columns: calc(var(--sidebar) + 16px) 1fr; }
-.side { margin: 12px 0 12px 12px; height: calc(100vh - 24px); top: 12px; border: 1px solid var(--border); border-radius: 26px; background: var(--surface); box-shadow: var(--shadow); padding: 18px 12px; }
-.brand { padding: 2px 6px 10px; }
-.brand .logo { width: 38px; height: 38px; border-radius: 13px; font-size: 18px; font-weight: 800; background: linear-gradient(135deg, var(--accent), var(--purple)); box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
-.brand b { font-size: 16.5px; font-weight: 800; letter-spacing: -.02em; }
-.nav h6 { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 700; color: var(--ink-3); margin: 16px 12px 6px; }
-.nav a { gap: 10px; justify-content: flex-start; padding: 9px 12px; border-radius: 14px; color: var(--ink-2); font-weight: 600; transition: background .18s var(--ease), color .18s, transform .18s var(--ease); }
-.nav a .ico { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
-.nav a .n { margin-left: auto; font-weight: 700; }
-.nav a:hover { background: var(--surface-2); transform: translateX(2px); }
-.nav a.active { background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--accent) 80%, transparent); }
+/* menu lateral: plano, encostado, grupos discretos */
+.side { padding: 16px 10px; gap: 8px; background: var(--bg); }
+.brand { padding: 4px 8px 10px; }
+.brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; }
+.brand b { font-size: 14px; font-weight: 600; } .brand span { font-size: 12px; }
+.nav h6 { margin: 16px 8px 4px; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-3); }
+.nav a { gap: 10px; justify-content: flex-start; padding: 6px 8px; border-radius: 6px; font-size: 13.5px; color: var(--ink-2); transition: background .15s var(--ease), color .15s var(--ease); }
+.nav a .ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.nav a .n { margin-left: auto; background: transparent; padding: 0 4px; font-size: 12px; }
+.nav a:hover { background: var(--surface-2); color: var(--ink); }
+.nav a.active { background: var(--surface-2); color: var(--ink); font-weight: 600; }
 .nav a.active .ico { opacity: 1; }
-.nav a.active .n { background: rgba(255, 255, 255, .25); color: #fff; }
-.nav a .n.hot { background: var(--orange-soft); color: var(--orange-ink); }
-.nav a[data-view="pendencias"] .n.hot { background: var(--pink-soft); color: var(--pink-ink); }
-.nav a[data-view="entrevistas"] .n.hot { background: var(--purple-soft); color: var(--purple-ink); }
-.side .foot { border-top: 1px dashed var(--border-2); }
-.theme { border-radius: 999px; padding: 5px 12px; font-weight: 600; }
+.nav a.active .n { background: transparent; color: var(--ink-2); }
+.nav a .n.hot { background: var(--orange-soft); color: var(--orange-ink); padding: 0 7px; }
+.side .foot { border-top: 1px solid var(--border); }
+.theme { border-radius: 6px; }
 
 /* topo */
-.topbar { background: transparent; backdrop-filter: none; border-bottom: 0; padding: 22px 30px 8px; position: relative; }
-.topbar h1 { font-size: 28px; font-weight: 800; letter-spacing: -.03em; }
-.topbar .sub { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; }
-.content { padding: 14px 30px 70px; gap: 18px; }
+.topbar { padding: 14px 28px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.topbar h1 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.topbar .sub { color: var(--ink-3); }
+.content { padding: 20px 28px 64px; gap: 16px; max-width: 1360px; }
 
 /* superfícies */
-.panel { border-radius: var(--radius); padding: 20px 22px; border-color: var(--border); box-shadow: var(--shadow); }
-.panel h2 { font-size: 16px; font-weight: 800; letter-spacing: -.015em; }
-.panel h2 small { font-weight: 500; }
-.card { border-radius: 18px; transition: transform .2s var(--ease), box-shadow .2s var(--ease); }
-.card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.panel { border-radius: var(--radius); padding: 16px 20px; box-shadow: var(--shadow); }
+.panel h2 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+.card { border-radius: var(--radius); }
+.card:hover { border-color: var(--border-2); }
 
-/* números do dia: cor por assunto, levantam ao passar o mouse */
-.kpis { gap: 14px; }
-.kpi { position: relative; overflow: hidden; border-radius: 20px; padding: 16px 18px; border: 0; box-shadow: var(--shadow); transition: transform .22s var(--ease), box-shadow .22s var(--ease); }
-.kpi::before { content: ""; position: absolute; inset: 0; background: var(--kpi-soft, var(--accent-soft)); opacity: .9; z-index: 0; }
-.kpi > * { position: relative; z-index: 1; }
-.kpi .l { color: var(--kpi-ink, var(--accent-strong)); font-weight: 700; font-size: 12.5px; }
-.kpi .v { font-size: 32px; font-weight: 800; letter-spacing: -.04em; color: var(--kpi-ink, var(--accent-strong)); }
-.kpi.clickable:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
-.kpi[data-go="fila"] { --kpi-soft: var(--accent-soft); --kpi-ink: var(--accent-strong); }
-.kpi[data-go="pendencias"] { --kpi-soft: var(--pink-soft); --kpi-ink: var(--pink-ink); }
-.kpi[data-go="retornos"] { --kpi-soft: var(--orange-soft); --kpi-ink: var(--orange-ink); }
-.kpi.k-found { --kpi-soft: var(--purple-soft); --kpi-ink: var(--purple-ink); }
-.kpi.k-ai { --kpi-soft: var(--gray-soft); --kpi-ink: var(--ink); }
-.kpi.warn .v, .kpi.bad .v { color: var(--kpi-ink); }
-.meter { background: color-mix(in srgb, var(--kpi-ink, var(--accent)) 15%, transparent); } .meter i { background: var(--kpi-ink, var(--accent)); }
+/* status do robô: a primeira coisa da Visão do dia */
+.status { display: grid; grid-template-columns: minmax(260px, 1fr) auto; gap: 16px 32px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+.status-state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.status.is-on .status-dot { background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.status.is-on .status-state { color: var(--green-ink); }
+.status.is-sleep .status-dot { background: var(--accent); }
+.status-count { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+.status-count b { font-size: 40px; font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+.status-count span { color: var(--ink-3); font-size: 13px; }
+.status-bar { height: 4px; border-radius: 2px; background: var(--gray-soft); margin-top: 14px; overflow: hidden; max-width: 520px; }
+.status-bar i { display: block; height: 100%; background: var(--green); border-radius: 2px; transition: width .25s var(--ease); }
+.status-facts { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 32px; margin: 0; }
+.status-facts dt { font-size: 12px; color: var(--ink-3); }
+.status-facts dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; }
+.status-facts dd a { color: var(--ink); } .status-facts dd small { font-size: 12px; font-weight: 400; color: var(--ink-3); }
+.status-flags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.status-flag { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: var(--orange-soft); color: var(--orange-ink); }
+.status-flag:hover { text-decoration: none; filter: brightness(.97); }
 
-/* saudação + destaque do dia */
-.hello { grid-column: span 12; display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between; }
-.hello h2 { margin: 0; font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -.03em; }
-.hello p { margin: 4px 0 0; color: var(--ink-2); }
-.next-iv { display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 999px; background: var(--purple-soft); color: var(--purple-ink); font-weight: 700; text-decoration: none; transition: transform .2s var(--ease), box-shadow .2s; }
-.next-iv:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 12px 26px -12px color-mix(in srgb, var(--purple) 80%, transparent); }
-.next-iv .d { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--purple); color: #fff; font-size: 12px; line-height: 1; text-align: center; }
-.next-iv small { display: block; font-weight: 600; opacity: .8; font-size: 12px; }
-.hero-main { border-radius: 26px; background: linear-gradient(140deg, #12b76a 0%, #0ea5a4 55%, #3d5afe 120%); box-shadow: 0 22px 44px -20px rgba(18, 183, 106, .7); }
-.hero-main::after { width: 220px; height: 220px; right: -60px; top: -70px; background: rgba(255, 255, 255, .14); }
-.hero-main::before { content: ""; position: absolute; left: -40px; bottom: -80px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
-.hero-main .big { font-size: 64px; font-weight: 800; letter-spacing: -.05em; }
+/* o que pede a pessoa: quatro cartões iguais, cor só quando há algo */
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi { border-radius: var(--radius); padding: 14px 16px; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.kpi .l { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.kpi .v { font-size: 28px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; }
+.kpi .v.v-text { font-size: 16px; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 10px; padding-bottom: 6px; }
+.kpi .s { font-size: 12px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.clickable:hover { border-color: var(--border-2); background: var(--surface-2); }
+.kpi.warn { border-color: color-mix(in srgb, var(--orange) 45%, var(--border)); }
+.kpi.bad { border-color: color-mix(in srgb, var(--red) 40%, var(--border)); }
+.meter { height: 4px; } .meter i { background: var(--accent); }
 
-/* linha do dia, barras, gráfico */
+/* antigos do destaque (outras telas podem usar): planos */
+.hero-main { background: var(--surface); color: var(--ink); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: var(--radius); }
+.hero-main::after, .hero-main::before { display: none; }
+.hero-main .bar { background: var(--gray-soft); } .hero-main .bar i { background: var(--green); }
+
+/* funil, linha do dia, barras */
+.fstep { grid-template-columns: 170px minmax(0, 1fr) 54px; }
+.fstep .tr { height: 8px; border-radius: 4px; }
+.fstep .tr i { font-size: 0; padding: 0; border-radius: 4px; }
+.fnote { color: var(--ink-3); }
+.brow .tr i { background: var(--ink-3); }
+.day .c.a { background: var(--chart-1); }
 .tick.applied i { background: var(--green); } .tick.failed i { background: var(--red); } .tick.pending i { background: var(--orange); }
-.dayline .tick i { transition: transform .15s var(--ease); } .dayline .tick:hover i { transform: scale(1.5); }
-.brow .tr, .fstep .tr { border-radius: 99px; } .brow .tr i { border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--purple)); }
-.fstep .tr i { border-radius: 99px; }
-.day .c { border-radius: 6px 6px 2px 2px; transition: height .6s var(--ease); } .day .c.a { background: linear-gradient(180deg, var(--accent), var(--purple)); }
-.recent a { border-radius: 14px; transition: background .15s, transform .15s var(--ease); } .recent a:hover { transform: translateX(3px); }
 
-/* tabelas */
-.table-wrap { border-radius: 18px; border-color: var(--border); background: var(--surface); }
-th { background: var(--surface-2); font-weight: 700; color: var(--ink-3); }
-tr.row:hover td { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
-.chip { border: 0; background: var(--gray-soft); font-weight: 600; }
-.st { font-weight: 700; padding: 3px 10px; }
+/* tabelas e chips */
+.table-wrap { border-radius: var(--radius); }
+th { background: var(--surface); font-weight: 500; color: var(--ink-3); }
+tr.row:hover td { background: var(--surface-2); }
+.chip { border: 1px solid var(--border); background: var(--surface); font-weight: 500; }
+.st { font-weight: 500; }
 .st.applied, .st.done { background: var(--green-soft); color: var(--green-ink); }
-.st.failed { background: var(--pink-soft); color: var(--pink-ink); }
+.st.failed { background: var(--red-soft); color: var(--red-ink); }
 .st.pending_question, .st.in_progress { background: var(--orange-soft); color: var(--orange-ink); }
-.fit i b { background: linear-gradient(90deg, var(--accent), var(--purple)); }
+.fit i b { background: var(--ink-3); }
 
-/* botões: afundam ao clicar */
-.btn { border-radius: 12px; padding: 8px 14px; font-weight: 700; border-color: var(--border-2); transition: transform .12s var(--ease), background .15s, box-shadow .15s; }
-.btn:active:not(:disabled) { transform: scale(.96); }
-.btn.primary { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--purple))); box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--accent) 90%, transparent); }
-.btn.primary:hover { filter: brightness(1.06); background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--purple))); }
-.btn.danger { background: var(--pink-soft); color: var(--pink-ink); }
-.seg { border-radius: 12px; } .filters .btn.on { background: var(--ink); color: var(--surface); }
-.search, input.ans, select.ans { border-radius: 12px; }
-.search:focus { box-shadow: 0 0 0 4px var(--accent-soft); }
-.pill { font-weight: 700; } .pill.on { background: var(--green-soft); color: var(--green-ink); }
-.drawer { border-radius: 26px 0 0 26px; }
-dialog.confirm { border-radius: 24px; }
-.toast { border-radius: 14px; font-weight: 600; box-shadow: var(--shadow-lg); }
-.toast.err { background: var(--pink); }
-.skeleton { border-radius: 22px; }
+/* botões */
+.btn { border-radius: 6px; padding: 6px 12px; font-weight: 500; border-color: var(--border-2); transition: background .15s var(--ease), border-color .15s var(--ease); }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
+.btn.danger { background: var(--surface); color: var(--red-ink); border-color: color-mix(in srgb, var(--red) 35%, var(--border)); }
+.filters .btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.search, input.ans, select.ans { border-radius: 6px; }
+.search:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+.pill.on i { animation: none; }
+.drawer { border-radius: 0; }
+dialog.confirm { border-radius: 12px; }
+.toast { border-radius: 8px; font-weight: 500; box-shadow: var(--shadow-lg); }
+.toast.err { background: var(--red); }
 
-/* entrada das telas: um único momento orquestrado, em cascata */
-@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
-.content.enter > * { animation: rise .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+/* entrada de tela: só um esmaecer curto quando a tela muda (não a cada atualização) */
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.content.enter { animation: fadein .18s var(--ease) both; }
 
-/* Entrevistas no tema novo: roxo é a cor das entrevistas */
-.ivx-date.today { background: var(--purple); border-color: var(--purple); }
-.ivx-item[aria-current="true"] { border-color: var(--purple); box-shadow: 0 0 0 3px var(--purple-soft); }
-.ivx-company { font-weight: 800; letter-spacing: -.035em; }
-.ivx-desk { border-radius: 26px; box-shadow: var(--shadow); }
-.ivx-modes { border-radius: 16px; } .ivx-modes button { border-radius: 12px; font-weight: 700; }
-.ivx-modes button[aria-selected="true"] { background: var(--purple); color: #fff; box-shadow: 0 8px 18px -10px var(--purple); }
-.ivx-ready .bar i { background: linear-gradient(90deg, var(--green), #0ea5a4); }
-.ivx-q { font-weight: 800; letter-spacing: -.02em; }
-.ivx-a { animation: rise .3s var(--ease) both; }
-.ivx-opt { border-radius: 14px; font-weight: 600; transition: transform .12s var(--ease), border-color .15s; } .ivx-opt:active { transform: scale(.98); }
-.ivx-compose { border-radius: 20px; box-shadow: var(--shadow); }
-
-/* celular */
-@media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; }
-  .topbar { padding: calc(14px + env(safe-area-inset-top)) 16px 6px; } .topbar h1 { font-size: 24px; }
-  .content { padding: 10px 14px calc(100px + env(safe-area-inset-bottom)); gap: 14px; }
-  .panel { border-radius: 20px; }
-  .kpi .v { font-size: 26px; }
-  .hero-main .big { font-size: 52px; }
-  .tabbar { margin: 0 10px calc(8px + env(safe-area-inset-bottom)); left: 0; right: 0; border-radius: 22px; border: 1px solid var(--border); box-shadow: var(--shadow-lg); padding: 6px 4px; }
-  .tabbar .active { color: var(--accent); }
-  .tabbar .active svg { filter: drop-shadow(0 4px 8px color-mix(in srgb, var(--accent) 50%, transparent)); }
-  .tabbar .b { background: var(--accent); } .tabbar .b.hot { background: var(--orange); }
-  .sheet-more { border-radius: 26px 26px 0 0; }
-  .table-wrap tr { border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border-color: var(--border); }
-}
-/* preparação por IA: escolha do modelo + alerta de custo (verde barato, laranja médio, rosa caro) */
+/* Entrevistas: neutras como o resto, azul só na seleção */
+.ivx-date.today { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.ivx-item[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ivx-desk, .ivx-compose { border-radius: var(--radius); box-shadow: var(--shadow); }
+.ivx-modes button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.ivx-ready .bar i { background: var(--green); }
+.ivx-opt { border-radius: 8px; }
 .ivx-ai-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ivx-ai-row select { flex: 1 1 260px; min-width: 0; border: 1px solid var(--border-2); border-radius: 12px; padding: 9px 12px; background: var(--surface); color: var(--ink); font: 600 13.5px var(--font); }
-.ivx-cost { border-radius: 14px; padding: 10px 14px; font-size: 13px; line-height: 1.5; transition: background .2s, color .2s; }
+.ivx-ai-row select { flex: 1 1 260px; min-width: 0; border: 1px solid var(--border-2); border-radius: 6px; padding: 8px 10px; background: var(--surface); color: var(--ink); font: 500 13.5px var(--font); }
+.ivx-cost { border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.5; }
 .ivx-cost.low { background: var(--green-soft); color: var(--green-ink); }
 .ivx-cost.mid { background: var(--orange-soft); color: var(--orange-ink); }
-.ivx-cost.high { background: var(--pink-soft); color: var(--pink-ink); }
+.ivx-cost.high { background: var(--red-soft); color: var(--red-ink); }
+
+/* celular */
+@media (max-width: 1100px) { .status { grid-template-columns: 1fr; } .status-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 16px; } }
+@media (max-width: 820px) {
+  .topbar { padding: calc(12px + env(safe-area-inset-top)) 16px 10px; }
+  .content { padding: 12px 12px calc(96px + env(safe-area-inset-bottom)); gap: 12px; }
+  .status { padding: 16px; }
+  .status-count b { font-size: 34px; }
+  .status-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { padding: 12px; } .kpi .v { font-size: 24px; }
+  .fstep { grid-template-columns: 110px minmax(0, 1fr) 44px; gap: 8px; }
+  .tabbar { border-top: 1px solid var(--border); background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tabbar .active { color: var(--ink); }
+  .tabbar .b { background: var(--ink-2); } .tabbar .b.hot { background: var(--orange); }
+  .sheet-more { border-radius: 14px 14px 0 0; }
+  .table-wrap tr { border-radius: var(--radius); background: var(--surface); border-color: var(--border); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .content.enter > *, .ivx-a { animation: none; }
-  .kpi, .card, .nav a, .btn, .next-iv, .recent a { transition: none; }
+  .content.enter { animation: none; }
+  .kpi, .nav a, .btn, .status-bar i { transition: none; }
 }
 
 /* ---------- tela LinkedIn ---------- */
@@ -758,8 +755,8 @@ dialog.confirm { border-radius: 24px; }
   </div>
 </div>
 <div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" aria-hidden="true"><div class="hd"><div><h3 id="d-title"></h3><div class="co" id="d-co"></div></div><button class="close" id="d-close" aria-label="Fechar">×</button></div><div class="bd" id="d-body"></div></aside>
-<dialog class="confirm" id="confirm"><h3 id="c-title"></h3><p id="c-text"></p><div class="acts"><button class="btn" id="c-no" type="button">Cancelar</button><button class="btn primary" id="c-yes" type="button">Confirmar</button></div></dialog>
+<aside class="drawer" id="drawer" aria-hidden="true"><div class="hd"><div><h2 id="d-title"></h2><div class="co" id="d-co"></div></div><button class="close" id="d-close" aria-label="Fechar">×</button></div><div class="bd" id="d-body"></div></aside>
+<dialog class="confirm" id="confirm"><h2 id="c-title"></h2><p id="c-text"></p><div class="acts"><button class="btn" id="c-no" type="button">Cancelar</button><button class="btn primary" id="c-yes" type="button">Confirmar</button></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <nav class="tabbar" id="tabbar" aria-label="Navegação">
   <a href="#/hoje" data-view="hoje"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Hoje</a>
@@ -849,33 +846,40 @@ views.hoje = async () => {
   const f = o.funnel || {}; const found = Object.values(f).reduce((a, b) => a + b, 0);
   const sent = f.applied || 0, skipped = f.skipped || 0, waiting = (f.queued || 0) + (f.new || 0) + (f.in_progress || 0);
   const notDone = (f.failed || 0) + (f.pending_question || 0);
-  const fsteps = [['encontradas', found, '#64748b'], ['descartadas (critérios)', skipped, '#94a3b8'], ['aguardando', waiting, '#3b82f6'], ['não concluídas', notDone, '#f59e0b'], ['enviadas', sent, '#16a34a']];
+  const fsteps = [['encontradas', found, 'var(--ink-3)'], ['descartadas (critérios)', skipped, 'var(--border-2)'], ['aguardando', waiting, 'var(--accent)'], ['não concluídas', notDone, 'var(--orange)'], ['enviadas', sent, 'var(--green)']];
   const funnel = found ? `<div class="funnel">${fsteps.map(([l, v, c]) => `<div class="fstep"><span class="lb">${l}</span><span class="tr"><i style="width:${Math.max(1.5, v / found * 100)}%;background:${c}">${v / found >= .12 ? Math.round(v / found * 100) + '%' : ''}</i></span><span class="vl">${v}</span></div>`).join('')}</div>
     <div class="fnote">${skipped ? `${Math.round(skipped / found * 100)}% das vagas encontradas hoje ficaram fora dos seus critérios (veja "Por que descartou" abaixo).` : ''} ${waiting ? `${waiting} ainda vão ser tentadas.` : ''}</div>` : '<div class="empty">nenhuma vaga encontrada hoje ainda</div>';
   const recent = (o.recent_apps || []).map(a => `<a href="#" data-job="${esc(a.job_id)}"><span class="t">${a.today ? '<span class="dot"></span>' : ''}${esc(a.t.slice(a.today ? 6 : 0))}</span><span><div class="n">${esc(a.title)}</div><div class="c">${esc(a.company)}</div></span></a>`).join('') || '<div class="empty">nenhuma ainda</div>';
   const sentPct = Math.min(100, k.applied_today / Math.max(1, k.cap) * 100);
-  const hr = new Date().getHours(), hi = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
-  const ni = o.next_interview; let niHtml = '';
-  if (ni) { const w = ivWhen(ni.scheduled_at), dd = ivParse(ni.scheduled_at);
-    niHtml = `<a class="next-iv" href="#/entrevistas" data-iv-go="${ni.id}"><span class="d">${dd ? `${dd.getDate()}<br>${MESES[dd.getMonth()]}` : '?'}</span><span>${esc(ni.company)}<small>${esc(w.label)}${w.left ? ' · ' + esc(w.left) : ''} · treinar agora</small></span></a>`; }
-  const plural = (n, a, b) => n === 1 ? a : b;
+  const ni = o.next_interview; let niVal = '—', niSub = 'nenhuma marcada';
+  if (ni) { const w = ivWhen(ni.scheduled_at); niVal = esc(ni.company); niSub = `${esc(w.label)}${w.left ? ' · ' + esc(w.left) : ''}`; }
+  // 3/12 (redesenho "padrão limpo"): status primeiro, depois o que pede a pessoa; o resto é consulta
+  const rn = Object.keys(o.running || {}), zz = sleepingUntil(rn, o.active_hours);
+  const state = rn.length ? (zz ? ['sleep', `Dormindo até ${esc(zz)}`] : ['on', 'Enviando']) : ['off', 'Parado'];
+  const paused = (k.paused || []).map(p => `<a class="status-flag" href="#/contas">${esc(p.label)} em pausa até ${esc(String(p.until).slice(11, 16))} · entrar de novo</a>`).join('');
   $('#content').innerHTML = `
-    <section class="hello"><div><h2>${hi}${o.first_name ? ', ' + esc(o.first_name) : ''}</h2>
-      <p>${k.applied_today ? `${k.applied_today} ${plural(k.applied_today, 'candidatura enviada', 'candidaturas enviadas')} hoje.` : 'Nenhuma candidatura enviada hoje ainda.'} ${k.responses_todo ? `${k.responses_todo} ${plural(k.responses_todo, 'retorno pede', 'retornos pedem')} sua ação.` : ''}</p></div>${niHtml}</section>
-    <section class="hero">
-      <div class="hero-main"><div class="l">candidaturas enviadas hoje</div><div class="big" data-n="${k.applied_today}">${k.applied_today}<small>de ${k.cap}</small></div>
-        <div class="bar"><i style="width:${sentPct}%"></i></div>
-        <div class="meta"><span>📋 ${k.queued} na fila</span><span>📨 ${k.applied_total} no total</span>${(() => { const rn = Object.keys(o.running || {}); const zz = sleepingUntil(rn, o.active_hours); return rn.length ? (zz ? `<span>🌙 dormindo até ${esc(zz)}</span>` : '<span>🟢 rodando</span>') : '<span>⚪ parado</span>'; })()}</div></div>
-      <div class="panel" style="margin:0"><h2>Funil de hoje <small>o que aconteceu com as ${found} vagas encontradas</small></h2>${funnel}</div>
+    <section class="status span12 is-${state[0]}">
+      <div class="status-main">
+        <div class="status-state"><span class="status-dot" aria-hidden="true"></span>${state[1]}</div>
+        <div class="status-count"><b>${k.applied_today}</b><span>de ${k.cap} enviadas hoje</span></div>
+        <div class="status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${k.cap}" aria-valuenow="${k.applied_today}"><i style="width:${sentPct}%"></i></div>
+      </div>
+      <dl class="status-facts">
+        <div><dt>Na fila</dt><dd><a href="#/fila">${k.queued}</a></dd></div>
+        <div><dt>Encontradas hoje</dt><dd>${k.found_today}</dd></div>
+        <div><dt>Enviadas no total</dt><dd><a href="#/candidaturas">${k.applied_total}</a></dd></div>
+        ${bud ? `<div><dt>IA no mês</dt><dd>R$ ${bud.spent_brl.toFixed(2)} <small>de ${bud.budget_brl.toFixed(0)}</small></dd></div>`
+              : `<div><dt>IA hoje</dt><dd>US$ ${k.cost_today_usd.toFixed(2)}</dd></div>`}
+      </dl>
+      ${paused ? `<div class="status-flags">${paused}</div>` : ''}
     </section>
     <section class="kpis">
-      <div class="kpi clickable" data-go="fila"><div class="l">na fila</div><div class="v" data-n="${k.queued}">${k.queued}</div></div>
-      <div class="kpi clickable ${k.pending ? 'warn' : ''}" data-go="pendencias"><div class="l">precisam de você</div><div class="v" data-n="${k.pending}">${k.pending}</div></div>
-      <div class="kpi k-found"><div class="l">encontradas hoje</div><div class="v" data-n="${k.found_today}">${k.found_today}</div></div>
-      <div class="kpi clickable ${k.responses_todo ? 'warn' : ''}" data-go="retornos"><div class="l">retornos positivos${k.responses_todo ? ` · ${k.responses_todo} pedem ação` : ''}</div><div class="v" data-n="${k.responses_positive}">${k.responses_positive}</div></div>
-      ${bud ? `<div class="kpi k-ai ${bud.used_pct >= 100 ? 'bad' : bud.used_pct >= 70 ? 'warn' : ''}"><div class="l">IA no mês · teto R$ ${bud.budget_brl.toFixed(0)}</div><div class="v">R$ ${bud.spent_brl.toFixed(2)}</div><div class="meter"><i style="width:${Math.min(100,bud.used_pct)}%;${bud.used_pct>=70?'background:var(--orange)':''}"></i></div></div>`
-             : `<div class="kpi k-ai"><div class="l">IA hoje</div><div class="v">US$ ${k.cost_today_usd.toFixed(2)}</div></div>`}
+      <div class="kpi clickable ${k.pending ? 'warn' : ''}" data-go="pendencias"><div class="l">Precisam de você</div><div class="v">${k.pending}</div><div class="s">${k.pending ? 'perguntas e logins' : 'nada pendente'}</div></div>
+      <div class="kpi clickable ${k.responses_todo ? 'warn' : ''}" data-go="retornos"><div class="l">Retornos</div><div class="v">${k.responses_todo}</div><div class="s">${k.responses_todo ? 'pedem sua ação' : 'nenhum pede ação'} · ${k.responses_positive} positivos</div></div>
+      <div class="kpi clickable" data-go="entrevistas" ${ni ? `data-iv-go="${ni.id}"` : ''}><div class="l">Próxima entrevista</div><div class="v v-text">${niVal}</div><div class="s">${niSub}</div></div>
+      <div class="kpi clickable ${k.failed_today ? 'bad' : ''}" data-go="falhas"><div class="l">Falhas hoje</div><div class="v">${k.failed_today || 0}</div><div class="s">vagas que não foram</div></div>
     </section>
+    <section class="panel span12"><h2>Funil de hoje <small>o que aconteceu com as ${found} vagas encontradas</small></h2>${funnel}</section>
     <section class="panel span12"><h2>Ritmo do dia <small>janela ativa ${esc(h0)} – ${esc(h1)} · teto ${k.cap}/dia · LinkedIn ${k.caps.linkedin||'—'} · Indeed ${k.caps.indeed||'—'} · externas ${k.caps.external||'—'}</small></h2>
       <div class="dayline"><div class="axis"></div>${hours.join('')}${ticks}<span class="now" style="left:${pct(nowT)}%"></span></div>
       <div class="legend"><span><i style="background:var(--green)"></i>enviada</span><span><i style="background:var(--red)"></i>tentativa falhou</span><span><i style="background:var(--orange)"></i>parou numa pergunta</span><span class="muted">clique num ponto para ver a vaga</span></div></section>
@@ -981,50 +985,53 @@ views.falhas = async () => {
 };
 
 views.pendencias = async () => {
-  const rows = await api('/api/pending');
+  const groups = await api('/api/pending');
   return () => {
-  const notes = rows.filter(p => p.is_note), qs = rows.filter(p => !p.is_note);
-  const qgroups = [...qs.reduce((groups, p) => {
-    const key = p.title || p.company ? `${(p.company || '').trim().toLowerCase()}\0${(p.title || '').trim().toLowerCase()}` : (p.job_id || `question:${p.id}`);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(p);
-    return groups;
-  }, new Map()).values()];
-  setHead('Precisa de você', rows.length ? `${qgroups.length} vaga(s) com ${qs.length} pergunta(s) e ${notes.length} aviso(s)` : 'nada pendente');
-  const meta = p => `<div class="meta">${fmtDT(p.created_at)}${p.title ? ` · ${esc(p.title)} · ${esc(p.company)}` : ''}${p.job_status ? ` · ${st(p.job_status)}` : ''}</div>`;
-  const question = p => `<div class="pending-question" data-q="${p.id}"><div class="q">${esc(p.question)}</div>
-    ${p.options.length ? `<select class="ans"><option value="">escolha…</option>${p.options.map(o=>`<option ${o===p.suggested?'selected':''}>${esc(o)}</option>`).join('')}</select>` : `<input class="ans" value="${esc(p.suggested||'')}" placeholder="sua resposta">`}
-    <div class="small muted">A resposta fica salva no banco de respostas e vale para as próximas vagas.</div></div>`;
-  const qcard = group => {
-    const unique  = [...group.reduce((items, p) => items.has(`${p.question}\0${JSON.stringify(p.options)}`) ? items : items.set(`${p.question}\0${JSON.stringify(p.options)}`, p), new Map()).values()];
-    const dropIds = group.map(p => p.id).join(',');
-    return `<details class="card pending-job"><summary>${esc(group[0].title || 'Vaga sem título')} · ${esc(group[0].company || 'empresa não informada')} · ${unique.length} pergunta(s)${group.length > unique.length ? ` · ${group.length} publicações agrupadas` : ''}<span class="meta">${fmtDT(group[0].created_at)}${group[0].job_status ? ` · ${st(group[0].job_status)}` : ''}</span></summary>${unique.map(question).join('')}<div class="acts"><button class="btn primary" data-answer-all>${unique.length > 1 ? `Responder as ${unique.length} perguntas e recolocar na fila` : 'Responder e recolocar na fila'}</button><button class="btn danger" data-drop="${dropIds}">${group.length > 1 ? `Descartar as ${group.length} publicações` : 'Descartar vaga'}</button></div></details>`;
-  };
-  const ncard = p => `<div class="card" data-q="${p.id}">${meta(p)}<div class="q">${esc(p.question.replace(/\s*(em:)?\s*https?:\/\/\S+/g, '').trim())}</div>
-    ${p.url ? `<a class="link" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a>` : ''}
-    <div class="acts">${p.url ? `<button class="btn primary" data-open="${esc(p.url)}" title="Abre um Chrome comum com o perfil do bot: o login fica salvo para o bot">Abrir no navegador do bot</button>` : ''}
-      ${p.job_id ? `<button class="btn" data-resolved="${p.id}">Já resolvi, recolocar na fila</button>` : `<button class="btn" data-done="${p.id}">Já resolvi</button>`}
-      ${p.job_id ? `<button class="btn danger" data-drop="${p.id}">Descartar vaga</button>` : ''}</div></div>`;
+  // 3/12: um cartão por aviso/pergunta, com a lista de vagas (antes: um cartão por vaga, centenas de avisos iguais)
+  const notes = groups.filter(g => g.is_note), qs = groups.filter(g => !g.is_note);
+  const nJobs = gs => gs.reduce((n, g) => n + Math.max(1, g.jobs.length), 0);
+  setHead('Precisa de você', groups.length ? `${qs.length} pergunta(s) e ${notes.length} aviso(s), somando ${nJobs(groups)} vaga(s)` : 'nada pendente');
+  const jobList = g => g.jobs.length ? `<details class="small"><summary>${g.jobs.length === 1 ? `${esc(g.jobs[0].title || 'vaga')} · ${esc(g.jobs[0].company || '')}` : `${g.jobs.length} vagas`}</summary>
+    <ul style="margin:6px 0 0 18px;padding:0">${g.jobs.map(j => `<li>${j.url ? `<a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.title || 'vaga')}</a>` : esc(j.title || 'vaga')} · ${esc(j.company || '')}${j.status ? ` · ${st(j.status)}` : ''}</li>`).join('')}</ul></details>` : '';
+  const many = g => g.jobs.length > 1;
+  const qcard = g => `<div class="card pending-question" data-q="${g.id}">
+    <div class="meta">${fmtDT(g.created_at)}${many(g) ? ` · <b>${g.jobs.length} vagas</b>` : ''}</div>
+    <div class="q">${esc(g.question)}</div>
+    ${g.options.length ? `<select class="ans"><option value="">escolha…</option>${g.options.map(o=>`<option ${o===g.suggested?'selected':''}>${esc(o)}</option>`).join('')}</select>` : `<input class="ans" value="${esc(g.suggested||'')}" placeholder="sua resposta">`}
+    ${jobList(g)}
+    <div class="acts"><button class="btn primary" data-answer="${g.id}">${many(g) ? `Responder para as ${g.jobs.length} vagas` : 'Responder e recolocar na fila'}</button>
+      ${g.jobs.length ? `<button class="btn danger" data-drop="${g.ids.join(',')}" data-count="${g.jobs.length}">${many(g) ? `Descartar as ${g.jobs.length} vagas` : 'Descartar vaga'}</button>` : ''}</div>
+    <div class="small muted">A resposta fica salva e vale para as próximas vagas.</div></div>`;
+  const ncard = g => `<div class="card" data-q="${g.id}"><div class="meta">${fmtDT(g.created_at)}${g.host ? ` · <b>${esc(g.host)}</b>` : ''}${many(g) ? ` · <b>${g.jobs.length} vagas</b>` : ''}</div>
+    <div class="q">${esc(g.question.replace(/\s*(em:)?\s*https?:\/\/\S+/g, '').trim())}</div>
+    ${jobList(g)}
+    <div class="acts">${g.url ? `<button class="btn primary" data-open="${esc(g.url)}" title="Abre um Chrome comum com o perfil do bot: o login fica salvo para o bot">Abrir no navegador do bot</button>` : ''}
+      ${g.jobs.length ? `<button class="btn" data-resolved="${g.ids.join(',')}">${many(g) ? `Já resolvi, recolocar as ${g.jobs.length}` : 'Já resolvi, recolocar na fila'}</button>` : `<button class="btn" data-done="${g.ids.join(',')}">Já resolvi</button>`}
+      ${g.jobs.length ? `<button class="btn danger" data-drop="${g.ids.join(',')}" data-count="${g.jobs.length}">${many(g) ? `Descartar as ${g.jobs.length} vagas` : 'Descartar vaga'}</button>` : ''}</div></div>`;
   $('#content').innerHTML = `
-    <section class="panel span12"><h2>Vagas com perguntas de formulário <small>${qgroups.length} vagas · ${qs.length} perguntas</small></h2><div class="cards">${qgroups.length ? qgroups.map(qcard).join('') : '<div class="empty">Nenhuma pergunta pendente.</div>'}</div></section>
+    <section class="panel span12"><h2>Perguntas de formulário <small>${qs.length} perguntas · ${nJobs(qs)} vagas</small></h2>
+      ${qs.length > 1 ? '<div class="acts" style="margin:-4px 0 12px"><button class="btn primary" data-answer-all>Enviar todas as respostas preenchidas</button></div>' : ''}<div class="cards">${qs.length ? qs.map(qcard).join('') : '<div class="empty">Nenhuma pergunta pendente.</div>'}</div></section>
     <section class="panel span12"><h2>Avisos e ações manuais <small>${notes.length} · logins, contas em portais, questionários</small></h2>
-      ${notes.some(p => p.url) ? '<div class="small muted" style="margin:-6px 0 12px">"Abrir no navegador do bot" abre um Chrome comum com o perfil do bot. Faça o login, feche a janela e clique em "Já resolvi". Só funciona com o bot parado.</div>' : ''}
+      ${notes.some(g => g.url) ? '<div class="small muted" style="margin:-6px 0 12px">"Abrir no navegador do bot" abre um Chrome comum com o perfil do bot. Faça o login, feche a janela e clique em "Já resolvi". Só funciona com o bot parado. O login do LinkedIn, Indeed e Gupy fica na tela Contas e logins.</div>' : ''}
       <div class="cards">${notes.length ? notes.map(ncard).join('') : '<div class="empty">Nenhum aviso.</div>'}</div></section>`;
   const reload = () => { route(); refreshCounts(); };
-  $$('#content [data-answer-all]').forEach(b => b.addEventListener('click', async () => {
-    const questions = [...b.closest('.pending-job').querySelectorAll('.pending-question')];
-    const answers = questions.map(q => ({id: +q.dataset.q, answer: (q.querySelector('.ans')?.value || '').trim(), el: q.querySelector('.ans')}));
-    const missing = answers.find(a => !a.answer);
-    if (missing) { toast('Responda todas as perguntas antes de enviar', true); missing.el?.focus(); return; }
-    if (await act(b, async () => { for (const {id, answer} of answers) await post('/api/answer', {id, answer}); return true; }, 'Respostas salvas, vaga de volta à fila')) reload();
+  const ids = s => s.split(',').map(Number);
+  $$('#content [data-answer]').forEach(b => b.addEventListener('click', async () => {
+    const el = b.closest('.pending-question').querySelector('.ans'), answer = (el?.value || '').trim();
+    if (!answer) { toast('Escreva ou escolha a resposta', true); el?.focus(); return; }
+    if (await act(b, () => post('/api/answer', {id: +b.dataset.answer, answer}), 'Resposta salva, vaga(s) de volta à fila')) reload();
   }));
-  $$('#content [data-done]').forEach(b => b.addEventListener('click', async () => { if (await act(b, () => post('/api/pending/dismiss', {id: +b.dataset.done, skip_job: false}), 'Ocultado')) reload(); }));
-  $$('#content [data-resolved]').forEach(b => b.addEventListener('click', async () => { if (await act(b, () => post('/api/pending/resolved', {id: +b.dataset.resolved}), 'Vaga de volta à fila')) reload(); }));
+  $$('#content [data-answer-all]').forEach(b => b.addEventListener('click', async () => {
+    const answers = [...document.querySelectorAll('#content .pending-question')].map(q => ({id: +q.dataset.q, answer: (q.querySelector('.ans')?.value || '').trim()})).filter(a => a.answer);
+    if (!answers.length) { toast('Preencha pelo menos uma resposta', true); return; }
+    if (await act(b, async () => { for (const {id, answer} of answers) await post('/api/answer', {id, answer}); return true; }, `${answers.length} resposta(s) salva(s), vagas de volta à fila`)) reload();
+  }));
+  $$('#content [data-done]').forEach(b => b.addEventListener('click', async () => { if (await act(b, () => post('/api/pending/dismiss', {ids: ids(b.dataset.done), skip_job: false}), 'Ocultado')) reload(); }));
+  $$('#content [data-resolved]').forEach(b => b.addEventListener('click', async () => { if (await act(b, () => post('/api/pending/resolved', {ids: ids(b.dataset.resolved)}), 'De volta à fila')) reload(); }));
   $$('#content [data-drop]').forEach(b => b.addEventListener('click', async () => {
-    const ids  = b.dataset.drop.split(',').map(Number);
-    const many = ids.length > 1;
-    if (!await confirmBox(many ? `Descartar as ${ids.length} publicações?` : 'Descartar a vaga?', many ? 'Todas saem da fila e não são tentadas de novo.' : 'Ela sai da fila e não é tentada de novo.', 'Descartar')) return;
-    if (await act(b, () => post('/api/pending/dismiss', {ids, skip_job: true}), many ? 'Publicações descartadas' : 'Vaga descartada')) reload();
+    const n = +b.dataset.count || 1;
+    if (!await confirmBox(n > 1 ? `Descartar as ${n} vagas?` : 'Descartar a vaga?', 'Saem da fila e não são tentadas de novo.', 'Descartar')) return;
+    if (await act(b, () => post('/api/pending/dismiss', {ids: ids(b.dataset.drop), skip_job: true}), 'Descartado')) reload();
   }));
   $$('#content [data-open]').forEach(b => b.addEventListener('click', () => act(b, () => post('/api/open', {url: b.dataset.open}), 'Chrome aberto. Faça o login e feche a janela.')));
   };
@@ -1988,11 +1995,12 @@ function liFoto(d) {
 // o resultado dela é descartado em vez de sobrescrever a tela atual
 // ---------- movimento: um momento só por tela (entrada em cascata) + números que contam ----------
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 3/12 (padrão limpo): só um esmaecer curto quando a TELA muda; a atualização de 30 s não pisca nem reconta números
+let lastPainted = '';
 function animateIn() {
   const c = $('#content'); if (!c) return;
-  [...c.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8)));
+  const v = currentView(); if (v === lastPainted) return; lastPainted = v;
   c.classList.remove('enter'); void c.offsetWidth; if (!reduceMotion()) c.classList.add('enter');
-  $$('#content [data-n]').forEach(countUp);
 }
 function countUp(el) {
   const end = +el.dataset.n; if (!isFinite(end) || reduceMotion() || end === 0) return;

@@ -13,6 +13,14 @@ from ..forms import FlowResult
 from .base import Applier, ApplyContext
 from .flow import dismiss_cookies, run_form_flow
 
+
+OWN_LOGIN_RE = re.compile(r"linkedin\.com/(signup|login|authwall|uas/|checkpoint)", re.I)
+
+
+def own_platform_login(url: str) -> bool:
+    """URL de cadastro/login do próprio LinkedIn (sessão do bot caiu): nunca é "site que exige conta"."""
+    return bool(OWN_LOGIN_RE.search(url or ""))
+
 console = Console()
 
 APPLY_BTN_RE = re.compile(
@@ -425,6 +433,10 @@ class GenericApplier(Applier):
         # Antes o robô começava a preencher o CADASTRO (e-mail + senha) do Workday até travar.
         from urllib.parse import urlparse
         host = urlparse(page.url or "").netloc
+        if own_platform_login(page.url or ""):
+            # o "site da empresa" era a tela de cadastro/login do PRÓPRIO LinkedIn: a sessão caiu. De 26/11 a 2/12 isso
+            # gravou needs_account:www.linkedin.com e 55 vagas viraram "exige conta"
+            return FlowResult("blocked", "login do LinkedIn caiu (abriu cadastro/login)")
         wall = host and (ctx.db.kv_get(f"needs_account:{host}") or ctx.db.kv_get("needs_account:*." + _registrable_domain(host)))
         if wall and not ctx.interactive and not ctx.db.kv_get(f"social_login:{host}"):
             console.print(f"[yellow]  {host} exige conta própria; pulando (crie a conta pelo painel: Abrir no navegador do bot)[/]")
@@ -461,6 +473,8 @@ class GenericApplier(Applier):
             if forms.ACCOUNT_WALL_RE.search(wall_text):
                 from urllib.parse import urlparse
                 host = urlparse(target.url or "").netloc
+                if own_platform_login(target.url or "") or "linkedin.com" in host:
+                    return FlowResult("blocked", "login do LinkedIn caiu (abriu cadastro/login)")
                 try:
                     ctx.db.kv_set(f"needs_account:{host}", target.url or "")
                     ctx.db.add_pending_question(job.id, f"O site {host} exige conta para candidatar. Crie a conta uma vez no Chrome da ferramenta (vagas login) e recoloque a vaga na fila: {target.url}", "link", [], "")

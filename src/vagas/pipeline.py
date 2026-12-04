@@ -179,6 +179,26 @@ def _offline_reason(reason: str | None) -> bool:
     return offline_error(reason)
 
 
+def _fresh_ts(job: Job) -> float:
+    """Quando a vaga foi publicada (ou, sem data, descoberta), em segundos; 0 se não der para ler."""
+    for v in (job.posted_at, job.discovered_at):
+        try:
+            d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            return d.replace(tzinfo=None).timestamp() if d.tzinfo is None else d.timestamp()
+        except (TypeError, ValueError):
+            continue
+    return 0.0
+
+
+def channel_rank(job: Job) -> int:
+    """Ordem da fila por canal de candidatura (3/12, funil de 586 envios × e-mails de retorno):
+    Gupy avança 21%, Easy Apply do LinkedIn 4%, InHire 2%, outros sites 3%. Gupy primeiro."""
+    urls = " ".join(x or "" for x in (job.url, job.external_url)).lower()
+    if job.source == "gupy" or job.ats == "gupy" or "gupy.io" in urls:
+        return 0
+    return 1
+
+
 class Pipeline:
     def __init__(self, settings: Settings, db: DB, browser: Browser, llm: LLM, profile: dict, qa: QAEngine,
                  dry_run: bool = False, interactive: bool = False, confirm: Callable[[str], bool] | None = None):
@@ -304,6 +324,10 @@ class Pipeline:
     def _max_age(self, job: Job) -> int:
         """Idade máxima da vaga: a trilha de companhia aérea tem janela própria (vagas raras)."""
         from .config import AIRLINE_MAX_AGE_HOURS
+        # inscrição que a EMPRESA pediu para concluir (e-mail "não finalizada"): a vaga já era nossa, a idade não conta.
+        # 3/12: 23 dessas foram descartadas por "publicada há mais de 168h" — a Gupy é onde mais se avança (21%)
+        if self.db.kv_get(f"refinish:{job.id}") == "1":
+            return 24 * 365
         if self._airline(job):
             return min(self.s.airlines.max_age_hours, AIRLINE_MAX_AGE_HOURS)
         return self.s.discovery.max_age_hours
@@ -725,10 +749,11 @@ class Pipeline:
             if _load(job.resume_path, self.profile) is not None:
                 return Path(job.resume_path)
         warnings: list[str] = []
-        resume = self._reuse_resume(job)
+        tailor = bool(getattr(self.s.resume, "always_tailor", False))
+        resume = self._reuse_resume(job, exact_only=tailor)
         if resume is not None:
             console.print("   [dim]currículo reaproveitado da biblioteca (sem IA)[/]")
-        else:
+        elif not tailor:
             resume, share = self._compose_resume(job)
             if resume is not None:
                 console.print(f"   [dim]currículo montado com bullets já aprendidos (sem IA): {share:.0%} na stack[/]")
@@ -800,7 +825,7 @@ class Pipeline:
         shutil.copy(job.resume_path, dst)
         return dst
 
-    def _reuse_resume(self, job: Job) -> dict | None:
+    def _reuse_resume(self, job: Job, exact_only: bool = False) -> dict | None:
         """Reaproveita um currículo já gerado quando ele serve para esta vaga (sem IA).
         1) descrição idêntica ou mesma empresa+título: serve direto.
         2) qualquer currículo recente do mesmo nível: só se JÁ atingir a meta de adaptação à stack desta vaga
@@ -822,6 +847,8 @@ class Pipeline:
                 data.setdefault("_meta", {})["reused_from"] = Path(r[0]).stem
                 return data
 
+        if exact_only:   # resume.always_tailor: só reaproveita a MESMA vaga; o resto ganha currículo novo da IA
+            return None
         # 2) biblioteca: currículo cujos bullets já cobrem a stack desta vaga. Competências e
         #    headline são ajustados deterministicamente, então não entram no critério de corte.
         from .resume.library import best_match
@@ -948,7 +975,7 @@ class Pipeline:
         elif res.status == "blocked":
             # o SITE barrou o robô (Cloudflare do Indeed), não a vaga: devolve a tentativa e pausa a fonte
             job.attempts = max(0, job.attempts - 1)
-            job.status, job.reason = "queued", f"{res.reason}; Indeed em pausa"
+            job.status, job.reason = "queued", f"{res.reason}; {job.source.capitalize()} em pausa"
             self.db.save_job(job)
             self.block_source(job.source, res.reason)
         else:
@@ -970,11 +997,15 @@ class Pipeline:
         level = job_seniority(job)
         rank = preferred.index(level) if level in preferred else len(preferred)
         # companhia aérea fura a fila (trilha especial pedida pelo usuário)
-        return (0 if (self._airline(job) or (self._track(job) or {}).get("priority")) else 1, rank, -int((job.classification or {}).get("fit_score") or 0), job.discovered_at)
+        special = 0 if (self._airline(job) or (self._track(job) or {}).get("priority")) else 1
+        # 3/12: mais nova primeiro (quem se candidata nas primeiras horas é visto antes das centenas que chegam depois)
+        return (special, channel_rank(job), rank, -_fresh_ts(job), -int((job.classification or {}).get("fit_score") or 0))
 
     def block_source(self, source: str, reason: str) -> None:
         """Pausa uma fonte inteira (hoje só o Indeed) por `limits.indeed_block_hours` e avisa uma vez no Telegram."""
-        hours = float(self.s.limits.indeed_block_hours or 0)
+        login = "login" in (reason or "").lower()
+        # login caído do LinkedIn: pausa curta (1 h) e uma vaga testa de novo; o painel tira a pausa ao entrar
+        hours = 1.0 if (login and source == "linkedin") else float(self.s.limits.indeed_block_hours or 0)
         if hours <= 0:
             return
         until = (datetime.now() + timedelta(hours=hours)).isoformat(timespec="seconds")
@@ -982,9 +1013,15 @@ class Pipeline:
         self.db.kv_set(f"source_block:{source}", until)
         if not already:
             console.print(f"[yellow]  {source} em pausa até {until[11:16]} ({reason}); as vagas dele continuam na fila[/]")
-            notify(f"⚠️ O {source.capitalize()} pediu verificação humana (Cloudflare/login). Pausei as vagas dele até "
-                   f"{until[11:16]}. Se quiser destravar antes, abra o painel → Abrir no navegador do bot, entre no "
-                   f"{source}.com e confirme o 'sou humano'.")
+        # um aviso a cada 6 h por fonte (antes: um a cada pausa de 3 h, para sempre, com o Indeed parado desde 19/11)
+        last = self.db.kv_get(f"source_block_notified:{source}") or ""
+        if not last or last < (datetime.now() - timedelta(hours=6)).isoformat(timespec="seconds"):
+            self.db.kv_set(f"source_block_notified:{source}", datetime.now().isoformat(timespec="seconds"))
+            waiting = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND source=?", (source,)).fetchone()[0]
+            what = "a sessão (login) caiu" if login else "pediu verificação humana (Cloudflare/login)"
+            notify(f"⚠️ {source.capitalize()}: {what}. {waiting} vagas dele estão paradas na fila esperando, sem gastar "
+                   f"tentativa. Para destravar: painel → Contas e logins → {source.capitalize()} → Entrar, faça o login e "
+                   f"feche a janela; a leva volta sozinha.")
 
     def source_blocked(self, source: str) -> str:
         """Até quando a fonte está em pausa (ISO) ou "" se liberada."""

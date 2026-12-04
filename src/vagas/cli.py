@@ -28,6 +28,25 @@ def _settings() -> Settings:
     return load_settings()
 
 
+LINKEDIN_LOGIN_REASONS = ("%sessão de login precisa%", "%login do LinkedIn caiu%", "%www.linkedin.com exige conta%")
+
+
+def requeue_linkedin_login(db) -> int:
+    """Vagas que pararam só porque a sessão do LinkedIn caiu voltam para a fila (e suas pendências de login fecham)."""
+    where = " OR ".join("reason LIKE ?" for _ in LINKEDIN_LOGIN_REASONS)
+    ids = [r[0] for r in db.conn.execute(
+        f"SELECT id FROM jobs WHERE status IN ('pending_question','needs_user','failed') AND ({where})",
+        LINKEDIN_LOGIN_REASONS).fetchall()]
+    now = datetime.now().isoformat(timespec="seconds")
+    for jid in ids:
+        db.conn.execute("UPDATE jobs SET status='queued', reason='voltou: login do LinkedIn', attempts=0 WHERE id=?", (jid,))
+        db.conn.execute("UPDATE pending_questions SET answered_at=?, answer='login refeito' WHERE job_id=? AND answered_at IS NULL "
+                        "AND (question LIKE 'Faça login no LinkedIn%' OR question LIKE '%www.linkedin.com exige conta%')", (now, jid))
+    db.conn.execute("DELETE FROM kv WHERE key LIKE 'needs_account:%linkedin.com'")
+    db.conn.commit()
+    return len(ids)
+
+
 def _db(s: Settings):
     from .db import DB
     return DB(s.db_path)
@@ -239,6 +258,10 @@ def entrar(url: str = typer.Option(..., "--url", help="página de login/cadastro
         if site in ("indeed", "linkedin", "gupy") and db.kv_get(f"source_block:{site}"):
             db.kv_set(f"source_block:{site}", "")   # você acabou de entrar: a fonte sai da pausa e as vagas dela voltam
             console.print(f"[green]{site} saiu da pausa[/]")
+        if site == "linkedin":
+            n = requeue_linkedin_login(db)
+            if n:
+                console.print(f"[green]{n} vagas barradas pelo login do LinkedIn voltaram para a fila[/]")
         mark("ok", "janela fechada, sessão salva no perfil do bot")
     except BaseException as e:
         mark("erro", f"{type(e).__name__}: {str(e)[:160]}")
@@ -399,6 +422,18 @@ def run(interactive: bool = typer.Option(False, "--interactive", "-i")):
             nextsteps.tick(rt.db, rt.llm, rt.profile, browser=rt.browser if with_browser else None, new_ids=new_ids, log=console.print)
         except Exception as e:
             console.print(f"[yellow]etapas: falhou ({type(e).__name__}: {str(e)[:120]})[/]")
+        try:
+            # 3/12: pergunta pendente vira resposta da IA e a vaga volta à fila (a cada 30 min)
+            last_ap = rt.db.kv_get("autopend_last") or ""
+            if rt.s.llm.auto_resolve_pending and last_ap < (datetime.now() - timedelta(minutes=30)).isoformat(timespec="seconds"):
+                rt.db.kv_set("autopend_last", datetime.now().isoformat(timespec="seconds"))
+                from . import autopend
+                st = autopend.resolve(rt.db, rt.qa, limit=40)
+                if st["respondidas"] or st["relidas"]:
+                    console.print(f"[green]pendências pela IA: {st['respondidas']} respondidas, {st['relidas']} relidas, "
+                                  f"{st['vagas_de_volta']} vagas de volta à fila[/]")
+        except Exception as e:
+            console.print(f"[yellow]pendências pela IA: falhou ({type(e).__name__}: {str(e)[:120]})[/]")
 
     p.between_jobs = inbox_tick
     console.print(f"[bold]run[/] janela {rt.s.limits.active_hours[0]}-{rt.s.limits.active_hours[1]} · descoberta a cada {rt.s.limits.discovery_interval_minutes} min · teto {rt.s.limits.max_applications_per_day}/dia. Ctrl+C para parar.")
@@ -422,20 +457,34 @@ def run(interactive: bool = typer.Option(False, "--interactive", "-i")):
             if last and datetime.fromisoformat(last) + interval * 4 <= datetime.now():
                 queue_idle = True   # rede de segurança: busca atrasada demais roda mesmo com fila (nunca mais dias sem buscar)
             batch = rt.s.limits.prepare_batch
-            left_new = len(rt.db.list_jobs(status="new", limit=batch + 1))
-            if queue_idle and left_new and left_new != stalled_new:
-                # ainda há vagas novas de uma fatia anterior: classifica um lote e vai enviar antes de buscar mais
-                n, q = p.prepare_all(limit=batch)
-                after = len(rt.db.list_jobs(status="new", limit=batch + 1))
-                stalled_new = after if after >= left_new else None   # nada andou: não insiste até a próxima busca
-                console.print(f"[bold]classificação:[/] {n} vagas · {q} na fila · {after}{'+' if after > batch else ''} ainda novas")
-            elif queue_idle and (due or p.discovery_in_progress()):
-                counts = p.discover(max_minutes=rt.s.limits.discovery_slice_minutes)
-                n, q = p.prepare_all(limit=batch)
-                stalled_new = None
-                console.print(f"[bold]descoberta:[/] {sum(counts.values())} novas · {q} na fila")
-                if q:
-                    notify(f"🔎 {sum(counts.values())} vagas novas, {q} na fila.")
+            # 26/11: 'database is locked' na classificação derrubou o bot às 18:19 (só o envio tinha esta proteção)
+            try:
+                left_new = len(rt.db.list_jobs(status="new", limit=batch + 1))
+                if queue_idle and left_new and left_new != stalled_new:
+                    # ainda há vagas novas de uma fatia anterior: classifica um lote e vai enviar antes de buscar mais
+                    n, q = p.prepare_all(limit=batch)
+                    after = len(rt.db.list_jobs(status="new", limit=batch + 1))
+                    stalled_new = after if after >= left_new else None   # nada andou: não insiste até a próxima busca
+                    console.print(f"[bold]classificação:[/] {n} vagas · {q} na fila · {after}{'+' if after > batch else ''} ainda novas")
+                elif queue_idle and (due or p.discovery_in_progress()):
+                    counts = p.discover(max_minutes=rt.s.limits.discovery_slice_minutes)
+                    n, q = p.prepare_all(limit=batch)
+                    stalled_new = None
+                    console.print(f"[bold]descoberta:[/] {sum(counts.values())} novas · {q} na fila")
+                    if q:
+                        notify(f"🔎 {sum(counts.values())} vagas novas, {q} na fila.")
+            except Exception as e:
+                msg = f"{type(e).__name__}: {str(e)[:200]}"
+                console.print_exception(max_frames=4)
+                try:
+                    rt.db.log("error", f"busca/classificação falhou: {msg}")
+                except Exception:
+                    pass
+                if msg != last_error:
+                    notify(f"⚠️ Erro na busca/classificação; vou tentar de novo em 2 min.\n{msg}")
+                last_error = msg
+                stopflag.nap(120)
+                continue
             # erro numa rodada não pode derrubar o bot o dia inteiro: registra, avisa uma vez e tenta de novo
             try:
                 before = _queue_state(rt.db)
@@ -687,6 +736,14 @@ def stats():
     db = _db(s)
     st = db.stats()
     console.print_json(json.dumps(st, ensure_ascii=False))
+
+
+@app.command("pendencias-ia")
+def pendencias_ia(limite: int = typer.Option(200, help="quantas perguntas no máximo")):
+    """Responde com a IA as perguntas pendentes e devolve as vagas à fila (sem navegador)."""
+    from . import autopend
+    rt = Runtime(need_browser=False)
+    console.print(autopend.resolve(rt.db, rt.qa, limit=limite))
 
 
 @app.command()
