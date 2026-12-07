@@ -88,7 +88,7 @@ SCAN_JS = r"""
     // busca de vagas do site de carreiras ("Search for jobs by title", "search job by location") não é campo de candidatura
     const al = ((el.getAttribute('aria-label') || '') + ' ' + ph + ' ' + (el.getAttribute('name') || '') + ' ' + (el.id || '')).toLowerCase();
     // widget de alerta de vagas (SuccessFactors: "frequência (em dias) de recebimento de alertas") também não
-    if (/alert|frequ[eê]ncia \(em dias|frequency \(in days|frequ[eê]ncia (de|do) (recebimento|envio)/.test(al) || el.closest('[class*="alert" i][class*="job" i], [id*="jobalert" i], [id*="job-alert" i], form[id*="alert" i]')) return false;
+    if (/alert|frequ[eê]ncia|frequency/.test(al) || el.closest('[class*="alert" i][class*="job" i], [id*="jobalert" i], [id*="job-alert" i], form[id*="alert" i]')) return false;
     // FILTROS DE BUSCA DE VAGAS do site da empresa/ATS (abler: "Cargo ou palavras-chave", "Cidade", "Mobilidade" + botão
     // "Pesquisar vagas"): o bloco que contém um botão Pesquisar/Buscar e nenhum botão de candidatar/enviar não é formulário
     {
@@ -115,13 +115,7 @@ SCAN_JS = r"""
 
   const ownLabel = (el) => {
     let t = '';
-    if (el.id) {
-      // pode haver VÁRIOS label[for] (Solides: um é o círculo do radio, vazio; outro leva o texto): vale o primeiro com texto
-      const sel = `label[for="${CSS.escape(el.id)}"]`;
-      const ls = Array.from(rootOf(el).querySelectorAll(sel));
-      if (!ls.length) ls.push(...document.querySelectorAll(sel));
-      for (const l of ls) { t = textOf(l); if (t) break; }
-    }
+    if (el.id) { const l = rootOf(el).querySelector(`label[for="${CSS.escape(el.id)}"]`) || document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) t = textOf(l); }
     if (!t) { const l = el.closest('label'); if (l && l.querySelectorAll('input,select,textarea').length <= 1) { const c = l.cloneNode(true); c.querySelectorAll('input,select,textarea').forEach(x => x.remove()); t = textOf(c); } }
     if (!t && el.getAttribute('aria-labelledby')) t = el.getAttribute('aria-labelledby').split(/\s+/).map(id => textOf(byId(el, id))).join(' ').trim();
     if (!t && el.getAttribute('aria-label')) t = el.getAttribute('aria-label');
@@ -131,11 +125,7 @@ SCAN_JS = r"""
   const containerLabel = (el, stopAt) => {
     let p = el.parentElement;
     let fallback = '';
-    const single = el.matches('input:not([type="radio"]):not([type="checkbox"]), textarea');
     for (let i = 0; i < 6 && p && p !== root && p !== stopAt; i++, p = p.parentElement) {
-      // já há texto no bloco do próprio campo e o nível de cima junta VÁRIOS campos: o rótulo achado lá em cima
-      // seria o de outro campo (typeahead de cidade do LinkedIn recebia "First name")
-      if (single && fallback && /[A-Za-zÀ-ú]{3}/.test(fallback) && p.querySelectorAll('input:not([type="hidden"]), select, textarea').length > 1) break;
       // 1) rótulos de verdade primeiro (label/legend/classes de label ou pergunta)
       for (const c of p.querySelectorAll('label, legend, [class*="label" i], [class*="question" i], [class*="title" i], h2, h3, h4, h5')) {
         if (c.contains(el) || c.querySelector('input,select,textarea')) continue;
@@ -223,16 +213,6 @@ SCAN_JS = r"""
   };
   const optLabel = (e) => {
     let t = ownLabel(e);
-    // LinkedIn Easy Apply: aria-label do radio = a PERGUNTA (igual nas duas opções) e <label for> vazio; "Yes/No" fica num <p> vizinho
-    if (t && e.getAttribute('aria-label') && t === e.getAttribute('aria-label').trim()) {
-      let box = e.parentElement;
-      for (let k = 0; k < 3 && box; k++, box = box.parentElement) {
-        if (box.querySelectorAll('input[type="radio"], input[type="checkbox"]').length !== 1) break;
-        const c = box.cloneNode(true); c.querySelectorAll('input,select,textarea,label:empty').forEach(x => x.remove());
-        const pt = textOf(c);
-        if (pt && pt.length <= 200 && pt !== t) return pt;
-      }
-    }
     if (t) return t;
     let sib = e.nextElementSibling;
     if (sib && !sib.matches('input, select, textarea') && textOf(sib)) return textOf(sib);   // <input><span>Opção</span> (Breezy)
@@ -475,8 +455,7 @@ NEXT_RE = re.compile(
 # candidatura recebida, mas o ATS pede confirmação por e-mail (GeekHunter: "Você precisa confirmar sua candidatura pelo e-mail")
 CONFIRM_EMAIL_RE = re.compile(
     r"confirmar (sua|a) candidatura pelo e-?mail|confirme (sua candidatura|seu e-?mail|o e-?mail)|verifique (seu|o) e-?mail|"
-    r"enviamos um (e-?mail|link) (de confirma|para confirma|para valida)|check your (e-?mail|inbox) to confirm|confirm your (application|email)|"
-    r"finalize sua candidatura (atrav[eé]s|pelo)[^.]{0,20}e-?mail|e-?mail para confirmar sua candidatura",
+    r"enviamos um (e-?mail|link) (de confirma|para confirma|para valida)|check your (e-?mail|inbox) to confirm|confirm your (application|email)",
     re.I,
 )
 BAD_RE = re.compile(r"voltar|back|cancel|sair|descartar|discard|fechar|close|remover|remove|excluir|delete|editar|edit|login|entrar|sign in|cadastr|"
@@ -971,7 +950,7 @@ def _number_value(label: str, value) -> str:
     return v
 
 
-def _masked_date(loc, value, label: str = "") -> str | None:
+def _masked_date(loc, value) -> str | None:
     """Data ISO (1990-05-12) num campo com máscara -> "12/05/1990".
 
     O formato pode vir no placeholder ("DD/MM/AAAA"), no atributo `mask` do Angular
@@ -983,15 +962,12 @@ def _masked_date(loc, value, label: str = "") -> str | None:
         return None
     try:
         partes = [loc.get_attribute(a) or "" for a in ("placeholder", "aria-label", "mask", "data-mask", "inputmask", "title")]
-        # Pandapé (19/11): <input id="BirthDate" class="js_datepicker" type=text> com o rótulo num <label for=…>:
-        # nada disso estava nos atributos olhados, e a data ia em ISO (o site recusava e o campo ficava vazio)
-        ident = " ".join(loc.get_attribute(a) or "" for a in ("id", "name", "class"))
     except Exception:
         return None
-    txt = " ".join(partes + [label or ""])
+    txt = " ".join(partes)
     up = txt.upper()
     mascara_digitos = re.search(r"0{2}\s*/\s*0{2}\s*/\s*0{4}|9{2}\s*/\s*9{2}\s*/\s*9{4}|#{2}\s*/\s*#{2}\s*/\s*#{4}", txt)
-    data_no_rotulo = re.search(r"nascimento|birth ?date|date of birth|\bdata\b", txt, re.I) or re.search(r"birth|datepicker|\bdate\b|nasc", ident, re.I)
+    data_no_rotulo = re.search(r"nascimento|birth ?date|date of birth|\bdata\b", txt, re.I)
     if not (DATE_MASK_RE.search(up) or mascara_digitos or data_no_rotulo):
         return None
     y, m, d = s.split("-")
@@ -1037,11 +1013,8 @@ def fill_field(scope: Scope, f: FormField, value: Any,
                resume_path: Path | str | Callable[[], Path | None] | None) -> bool:
     kind = f.q.kind
     loc = scope.locator(f.selector)
-    if isinstance(value, (list, tuple)) and kind in ("text", "textarea", "combobox"):
-        # resposta em lista (bullets) ia como "['a', 'b']" no campo Resumo da Pandapé (19/11)
-        value = ("\n" if kind == "textarea" else ", ").join(str(x).strip() for x in value if str(x).strip())
     if kind in ("combobox", "text", "date"):   # datepicker com máscara: digitar no formato do site
-        masked = _masked_date(loc, value, f.q.label)
+        masked = _masked_date(loc, value)
         if masked:
             for attempt in (masked, re.sub(r"\D", "", masked)):
                 try:
@@ -1055,32 +1028,13 @@ def fill_field(scope: Scope, f: FormField, value: Any,
                     h.tiny()
                     raw = loc.input_value() or ""
                     got = re.sub(r"\D", "", raw)
-                    if got == re.sub(r"\D", "", masked) and re.search(r"\D", raw):
+                    if got == re.sub(r"\D", "", masked) and raw.count("/") == 2:
                         _close_list(loc)   # fecha o datepicker sem Escape dentro de modal
                         return True
                 except Exception:
                     continue
-            try:   # datepicker que apaga o que é digitado: valor por JS + eventos (o site valida no change)
-                loc.evaluate("(e, v) => { e.value = v; ['input','change','blur'].forEach(t => e.dispatchEvent(new Event(t, {bubbles: true}))); }", masked)
-                _close_list(loc)
-                if re.sub(r"\D", "", loc.input_value() or "") == re.sub(r"\D", "", masked):
-                    return True
-            except Exception:
-                pass
     try:
         if kind == "file":
-            # currículo só em campo que aceita PDF/Word e não é foto, laudo de PCD ou documento pessoal (19/11:
-            # o PDF foi para "Adicionar Foto" e para "Laudos anexados" na Pandapé)
-            try:
-                accept = (loc.get_attribute("accept") or "").lower()
-                ident = " ".join(loc.get_attribute(a) or "" for a in ("id", "name", "class")) + " " + (f.q.label or "")
-            except Exception:
-                accept, ident = "", f.q.label or ""
-            if accept and not re.search(r"pdf|application/|\*/\*", accept):
-                return False
-            if re.search(r"laudo|report|atestado|\bcid\b|defici|foto|photo|avatar|imagem|image|cropit|picture|selfie|rg\b|cnh|comprovante", ident, re.I) \
-                    and not re.search(r"curr[ií]culo|\bcv\b|resume", ident, re.I):
-                return False
             rp = _resolve_resume(resume_path)
             if not rp:
                 return False
@@ -1141,11 +1095,7 @@ def fill_field(scope: Scope, f: FormField, value: Any,
         s = str(value)
         if re.search(r"somente n[uú]meros|apenas n[uú]meros|s[oó] n[uú]meros|only numbers|digits only|sem pontua", f.q.label or "", re.I):
             s = re.sub(r"\D", "", s)   # "CPF (Somente números)", "CEP (apenas números)"
-        # telefone em campo de TEXTO também (Pandapé, 19/11: "Telefone" é type=text com padrão ^\d{2}-?\d{8,9}$ e o
-        # "+55 11 9…" virava "55-119999999"): o padrão brasileiro é DDD + número, sem +55
-        phone_like = kind == "tel" or (kind == "text" and re.search(r"telefone|celular|whats|phone|mobile|\bfone\b|contato", (f.q.label or ""), re.I)
-                                       and re.fullmatch(r"\+?[\d\s().\-]{8,}", s.strip()))
-        if phone_like:
+        if kind == "tel":
             # seletor de país ao lado (intl-tel-input / vue-tel-input: Recrutei, InHire) -> só o número nacional
             try:
                 has_country = bool(loc.evaluate(
@@ -1159,11 +1109,7 @@ def fill_field(scope: Scope, f: FormField, value: Any,
                     pt_page = bool(loc.evaluate("el => /^pt/i.test(el.ownerDocument.documentElement.lang || '')"))
                 except Exception:
                     pt_page = False
-            try:   # só fica com +55 quando o próprio campo mostra o formato internacional ("+55 …", "+1 …")
-                wants_intl = bool(re.match(r"\s*\+\d", loc.get_attribute("placeholder") or "")) and not has_country
-            except Exception:
-                wants_intl = False
-            if f.prefix or has_country or pt_page or not wants_intl or re.search(r"\+55|brasil", (f.q.label or "").lower()):
+            if f.prefix or has_country or pt_page or re.search(r"\+55|brasil", (f.q.label or "").lower()):
                 digits = re.sub(r"\D", "", s)
                 if digits.startswith("55") and len(digits) > 11:
                     digits = digits[2:]
@@ -1628,23 +1574,6 @@ def page_text(scope: Scope, root_selector: str | None = None, limit: int = 20000
         return ""
 
 
-def frames_text(page: Page, limit: int = 6000) -> str:
-    """Texto de todos os iframes filhos da página (modal de candidatura embutido: a tela de
-    "Parabéns, você se candidatou" fica dentro do iframe, que o texto da página não enxerga)."""
-    out = []
-    try:
-        for fr in page.frames:
-            if fr == page.main_frame or not (fr.url or "").startswith("http"):
-                continue
-            try:
-                out.append(fr.locator("body").inner_text(timeout=1500)[:limit])
-            except Exception:
-                continue
-    except Exception:
-        return ""
-    return "\n".join(out)
-
-
 ERRORS_JS = r"""
 (rootSel) => {
 """ + DEEP_JS_HELPERS + r"""
@@ -1716,33 +1645,6 @@ def dump_learn(page: Page, job_id: str, ats: str, fields: list[FormField], note:
         "fields": [{"id": f.q.id, "label": f.q.label, "kind": f.q.kind, "options": f.q.options, "required": f.q.required, "current": ("<senha>" if f.q.kind == "password" and f.q.current else f.q.current)} for f in fields],
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     return d
-
-
-def audit_shot(page: Page, job_id: str, step: int, settings) -> Path | None:
-    """Tela da etapa JÁ PREENCHIDA, antes de clicar em avançar/enviar (pedido do usuário, 19/11: revisar visualmente o
-    que o bot preenche — a data de nascimento ia trocada). Vale para uma fração das candidaturas
-    (`apply.audit_rate`; 0 desliga) e fica em data/audit/<data>/<vaga>/stepN.png, junto com os valores dos campos."""
-    import random
-    rate = float(getattr(settings.apply, "audit_rate", 0) or 0)
-    if rate <= 0:
-        return None
-    key = re.sub(r"[^a-zA-Z0-9_-]", "_", job_id)
-    if key not in _AUDIT_PICK:
-        _AUDIT_PICK[key] = random.random() < rate
-    if not _AUDIT_PICK[key]:
-        return None
-    from datetime import date
-    d = DATA_DIR / "audit" / date.today().isoformat() / key
-    d.mkdir(parents=True, exist_ok=True)
-    p = d / f"step{step}.png"
-    try:
-        page.screenshot(path=str(p), full_page=True, timeout=15000)
-        return p
-    except Exception:
-        return None
-
-
-_AUDIT_PICK: dict[str, bool] = {}
 
 
 def screenshot_evidence(page: Page, job_id: str) -> Path | None:
