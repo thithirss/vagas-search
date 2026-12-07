@@ -215,11 +215,15 @@ class Job:
 class DB:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(path), check_same_thread=False, timeout=30)   # espera até 30s por lock
+        # isolation_level=None (autocommit), 26/11: o `run` morreu com "database is locked" às 18:19. No modo padrão do
+        # sqlite3 cada INSERT/UPDATE abre uma transação que só fecha no commit(); um erro entre a gravação e o commit,
+        # ou uma conexão compartilhada entre threads (o painel), deixava o banco travado para os outros processos por
+        # mais que o timeout. Em autocommit cada comando grava e solta o lock na hora; os commit() existentes viram nada.
+        self.conn = sqlite3.connect(str(path), check_same_thread=False, timeout=120, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         try:
             self.conn.execute("PRAGMA journal_mode=WAL")     # leituras não bloqueiam escritas (threads paralelas)
-            self.conn.execute("PRAGMA busy_timeout=30000")
+            self.conn.execute("PRAGMA busy_timeout=120000")
         except Exception:
             pass
         self.conn.executescript(SCHEMA)
@@ -420,6 +424,45 @@ class DB:
         return self.conn.execute(
             "SELECT * FROM pending_questions WHERE answered_at IS NULL ORDER BY created_at ASC"
         ).fetchall()
+
+    # avisos de login do próprio LinkedIn: desde 3/12 o login caído pausa a fonte (tela Contas e logins), não vira aviso por vaga
+    LINKEDIN_LOGIN_NOTES = ("Faça login no LinkedIn%", "Restaure o login no LinkedIn%", "%www.linkedin.com exige conta%",
+                            "%www.youtube.com exige conta%")
+    ACCOUNT_NOTES = ("Faça login no%", "Restaure o login%", "O site % exige conta%")
+
+    def close_stale_pending(self) -> int:
+        """Fecha pendências que não pedem mais nada (3/12: 456 abertas, metade sem sentido):
+        vaga descartada; aviso de login/conta de vaga já enviada; aviso de login do próprio LinkedIn
+        (a vaga volta para a fila e espera a fonte sair da pausa)."""
+        ts = now()
+        cur = self.conn.execute(
+            "UPDATE pending_questions SET answer='vaga descartada', answered_at=? WHERE answered_at IS NULL "
+            "AND job_id IN (SELECT id FROM jobs WHERE status='skipped')", (ts,))
+        n = cur.rowcount
+        acc = " OR ".join("question LIKE ?" for _ in self.ACCOUNT_NOTES)
+        n += self.conn.execute(
+            f"UPDATE pending_questions SET answer='vaga já enviada', answered_at=? WHERE answered_at IS NULL AND ({acc}) "
+            "AND job_id IN (SELECT id FROM jobs WHERE status='applied')", (ts, *self.ACCOUNT_NOTES)).rowcount
+        # pergunta de formulário de vaga JÁ ENVIADA não tem mais onde ser respondida (avisos como questionário continuam)
+        n += self.conn.execute(
+            "UPDATE pending_questions SET answer='vaga já enviada', answered_at=? WHERE answered_at IS NULL "
+            "AND COALESCE(field_type,'') NOT IN ('link','email') AND question NOT LIKE 'Questionário%' "
+            "AND question NOT LIKE 'Confirme%' AND question NOT LIKE 'Falta marcar%' AND question NOT LIKE 'O site%' "
+            "AND question NOT LIKE 'Faça login%' AND question NOT LIKE 'A %' "
+            "AND job_id IN (SELECT id FROM jobs WHERE status='applied')", (ts,)).rowcount
+        li = " OR ".join("question LIKE ?" for _ in self.LINKEDIN_LOGIN_NOTES)
+        jobs = [r[0] for r in self.conn.execute(
+            f"SELECT DISTINCT job_id FROM pending_questions WHERE answered_at IS NULL AND job_id IS NOT NULL AND ({li})",
+            self.LINKEDIN_LOGIN_NOTES).fetchall()]
+        n += self.conn.execute(
+            f"UPDATE pending_questions SET answer='login do LinkedIn: tela Contas e logins', answered_at=? "
+            f"WHERE answered_at IS NULL AND ({li})", (ts, *self.LINKEDIN_LOGIN_NOTES)).rowcount
+        for jid in jobs:
+            self.conn.execute(
+                "UPDATE jobs SET status='queued', reason='voltou: login do LinkedIn', attempts=0, updated_at=? "
+                "WHERE id=? AND status IN ('pending_question','failed','needs_user') "
+                "AND NOT EXISTS (SELECT 1 FROM pending_questions p WHERE p.job_id=jobs.id AND p.answered_at IS NULL)", (ts, jid))
+        return n
 
     def answer_pending(self, qid: int, answer: str) -> None:
         self.conn.execute(

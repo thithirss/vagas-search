@@ -504,7 +504,8 @@ def _open_test(page, url: str, profile: dict, browser, log=console.print, kind: 
             except Exception:
                 clicked = False
     if not clicked:
-        _click_text(page, re.compile(r"^(fazer|realizar|iniciar|responder) (o )?teste|^fazer etapa|^iniciar etapa|^acessar teste", re.I))
+        # 17, 21 e 26/11: este clique abria o teste, mas o bot não esperava (só esperava com a etapa achada) e desistia
+        clicked = _click_text(page, re.compile(r"^(fazer|realizar|iniciar|responder) (o )?teste|^fazer etapa|^iniciar etapa|^acessar teste", re.I))
     if st.get("found") or clicked:
         # espera SEMPRE depois do clique: o teste pode abrir na mesma aba ou numa nova, e às vezes demora (Alterdata,
         # Keep Simple: a tela do teste chegou depois de o bot desistir)
@@ -516,7 +517,9 @@ def _open_test(page, url: str, profile: dict, browser, log=console.print, kind: 
             if target is not None:
                 page.goto(target.url, wait_until="domcontentloaded", timeout=45000); target.close()
                 return True
-    if "assessments.gupy.io" in (page.url or ""):
-        return True
+    for _ in range(10):   # navegação que começou no último instante
+        if "assessments.gupy.io" in (page.url or ""):
+            return True
+        time.sleep(1)
     _dump(page, "nao-abriu")
     return False

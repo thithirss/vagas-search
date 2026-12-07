@@ -48,6 +48,9 @@ MODAL_JS = r"""() => {
 CONTINUE_RE = re.compile(r"continuar candidatura|continue applying|continuar", re.I)
 
 
+LOGIN_LOST = "login do LinkedIn caiu (abriu a página pública)"
+
+
 def _member_page(ctx: ApplyContext, page: Page, job: Job) -> bool:
     """Uma página pública pede cadastro; não é o formulário externo da empresa."""
     def guest() -> bool:
@@ -65,7 +68,8 @@ def _member_page(ctx: ApplyContext, page: Page, job: Job) -> bool:
             return True
     except Exception:
         pass
-    ctx.db.add_pending_question(job.id, "Faça login no LinkedIn no navegador do bot e recoloque esta vaga na fila.", "link", [], job.url)
+    # 3/12: antes cada vaga virava uma pendência (123 em um dia). Agora o chamador devolve "blocked": a fonte pausa,
+    # a vaga fica na fila sem gastar tentativa e vai UM aviso para você entrar de novo (painel → Contas e logins).
     return False
 
 
@@ -197,7 +201,7 @@ class LinkedInEasyApplyApplier(Applier):
             h.medium()
         self._resume_open_application(page)
         if not _member_page(ctx, page, job):
-            return FlowResult("needs_user", "LinkedIn abriu página pública; sessão de login precisa ser restaurada")
+            return FlowResult("blocked", LOGIN_LOST)
         root = self._modal_selector(page)
         btn = None if root else LinkedInSource.apply_button(page)
         if btn is None and not root:
@@ -206,6 +210,7 @@ class LinkedInEasyApplyApplier(Applier):
                 return res
             btn = LinkedInSource.apply_button(page)
             if btn is None:
+                forms.dump_learn(page, job.id, "linkedin", [], "botão de candidatura não encontrado", 0)
                 return FlowResult("failed", "botão de candidatura não encontrado")
         if btn is not None and _button_kind(btn) == "external":
             console.print("[dim]  a vaga virou candidatura externa; redirecionando para o fluxo externo[/]")
@@ -258,6 +263,41 @@ class LinkedInEasyApplyApplier(Applier):
         return res
 
 
+# nome de tecnologia que vira link na descrição ("VB.NET", "Next.js", "Node.js", "ASP.NET")
+TECH_NAMES = {"vb.net", "asp.net", "node.js", "next.js", "vue.js", "nuxt.js", "react.js", "express.js", "nest.js",
+              "angular.js", "three.js", "d3.js", "socket.io"}
+
+
+def plausible_external_url(url: str | None) -> str | None:
+    """Devolve a URL se parece um site de candidatura; None para nome de tecnologia (http://VB.NET, http://Next.js)."""
+    if not url:
+        return None
+    u = url.strip()
+    host = (urlparse(u if "://" in u else "http://" + u).hostname or "").lower()
+    if not host or "." not in host:
+        return None
+    if host.removeprefix("www.") in TECH_NAMES or re.fullmatch(r"[a-z0-9-]+\.js", host):
+        return None
+    parsed = urlparse(u if "://" in u else "http://" + u)
+    # link embrulhado pelo Outlook (safelinks): vale o destino real
+    if host.endswith("safelinks.protection.outlook.com"):
+        inner = parse_qs(parsed.query).get("url", [""])[0]
+        return plausible_external_url(inner) if inner else None
+    if EDITORIAL_RE.search(parsed.path or ""):
+        return None
+    # página inicial pura (dxc.com/) citada na descrição: não é candidatura, e o bot preenchia o formulário de contato dela
+    if (parsed.path or "/") == "/" and not parsed.query:
+        return None
+    # só o idioma/região (careers.dxc.com/global/en#fraud_warning): página inicial de carreiras, não vaga
+    if not parsed.query and re.fullmatch(r"(?:/(?:global|[a-z]{2}(?:[-_][a-z]{2})?)){1,2}/?", parsed.path or "", re.I):
+        return None
+    return u
+
+
+# matéria/blog citada na descrição (ex.: relatório do Fórum Econômico Mundial) não é página de candidatura
+EDITORIAL_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:stories|news|noticias|blog|articles?|artigos?|press|insights)/|^/(?:19|20)\d{2}/\d{1,2}/(?:\d{1,2}/)?[^/]+", re.I)
+
+
 class LinkedInExternalApplier(Applier):
     name = "linkedin_external"
 
@@ -300,7 +340,7 @@ class LinkedInExternalApplier(Applier):
             ctx.browser.goto(page, job.url)
             h.medium()
         if not _member_page(ctx, page, job):
-            return FlowResult("needs_user", "LinkedIn abriu página pública; sessão de login precisa ser restaurada")
+            return FlowResult("blocked", LOGIN_LOST)
         btn = LinkedInSource.apply_button(page)
         if btn is None:
             res = _no_apply_button(ctx, page, job)
@@ -308,6 +348,7 @@ class LinkedInExternalApplier(Applier):
                 return res
             btn = LinkedInSource.apply_button(page)
             if btn is None:
+                forms.dump_learn(page, job.id, "linkedin", [], "botão de candidatura não encontrado", 0)
                 return FlowResult("failed", "botão de candidatura não encontrado")
         if _button_kind(btn) == "easy_apply":
             console.print("[dim]  a vaga está em Easy Apply; redirecionando para o modal[/]")
@@ -315,9 +356,9 @@ class LinkedInExternalApplier(Applier):
             ctx.db.save_job(job)
             return LinkedInEasyApplyApplier().apply(ctx, page, job)
         newp: Page | None = None
-        ext = self._external_url(btn) or self._find_external_link(page)
+        ext = plausible_external_url(self._external_url(btn)) or plausible_external_url(self._find_external_link(page))
         if not ext and job.external_url and "linkedin.com" not in (urlparse(job.external_url).hostname or ""):
-            ext = job.external_url
+            ext = plausible_external_url(job.external_url)
         if not ext:
             try:
                 console.print(f"[dim]  botão externo sem href: tag={btn.evaluate('e => e.tagName')} aria={btn.get_attribute('aria-label')!r}[/]")
@@ -333,7 +374,7 @@ class LinkedInExternalApplier(Applier):
                 LinkedInEasyApplyApplier._continue_applying(page)
             except Exception:
                 pass
-            ext = self._find_external_link(page)
+            ext = plausible_external_url(self._find_external_link(page))
             opened = [p for p in page.context.pages if p not in before]
             if ext:
                 console.print(f"[dim]  link externo achado no diálogo depois do clique[/]")
@@ -372,7 +413,7 @@ class LinkedInExternalApplier(Applier):
                     break
                 newp.wait_for_timeout(1000)
             if (newp.url or "about:blank").startswith("about:"):
-                fallback = job.external_url if job.external_url and "linkedin.com" not in (urlparse(job.external_url).hostname or "") else None
+                fallback = plausible_external_url(job.external_url) if job.external_url and "linkedin.com" not in (urlparse(job.external_url).hostname or "") else None
                 if fallback:
                     console.print(f"[dim]  aba ficou em branco; abrindo o link guardado {fallback[:80]}[/]")
                     try:
@@ -391,6 +432,27 @@ class LinkedInExternalApplier(Applier):
             try:
                 dest = newp.evaluate("""() => [...document.querySelectorAll('a[href^="http"]')].map(a => a.href)
                     .find(h => !/(^|\\.)(linkedin\\.com|lnkd\\.in)(\\/|$)/.test(new URL(h).hostname + '/'))""")
+                if dest and not plausible_external_url(dest):
+                    console.print(f"[dim]  lnkd.in: destino não é candidatura ({dest[:90]})[/]")
+                    dest = None
+                    newp.close()
+                    newp = None
+                    # o link achado era uma citação da descrição (matéria), não o botão de candidatura:
+                    # clica o botão de verdade e segue a aba que ele abrir
+                    try:
+                        with page.context.expect_page(timeout=15000) as np2:
+                            h.click(btn)
+                            h.short()
+                            LinkedInEasyApplyApplier._continue_applying(page)
+                        newp = np2.value
+                        newp.wait_for_load_state("domcontentloaded", timeout=45000)
+                    except Exception:
+                        newp = None
+                    if newp is None or (urlparse(newp.url).hostname or "").endswith("lnkd.in") \
+                            or (not newp.url.startswith("about:") and not plausible_external_url(newp.url)):
+                        if newp is not None:
+                            newp.close()
+                        return FlowResult("failed", "link externo não é página de candidatura")
                 if dest:
                     console.print(f"[dim]  lnkd.in: seguindo para {dest[:90]}[/]")
                     newp.goto(dest, wait_until="domcontentloaded", timeout=45000)
@@ -434,4 +496,6 @@ class LinkedInAutoApplier(Applier):
             return LinkedInEasyApplyApplier().apply(ctx, page, job)
         if job.apply_type == "external":
             return LinkedInExternalApplier().apply(ctx, page, job)
+        # sem tela salva o agente de correção (selfheal) não tinha o que analisar (19/11)
+        forms.dump_learn(page, job.id, "linkedin", [], "não identifiquei o botão de candidatura", 0)
         return FlowResult("failed", "não identifiquei o botão de candidatura")

@@ -170,6 +170,10 @@ class Limits(BaseModel):
     long_break_minutes: tuple[int, int] = (6, 15)
     active_hours: tuple[str, str] = ("08:00", "23:30")
     discovery_interval_minutes: int = 120
+    # 18/11: 304 buscas levaram 3,5 h (LinkedIn freando com 429) e a classificação de 1.872 vagas mais 1 h, sem nenhum envio
+    # nesse tempo. Agora a busca roda em fatias de N minutos e a classificação em lotes, com envios entre uma e outra.
+    discovery_slice_minutes: int = 20
+    prepare_batch: int = 250
     inbox_interval_minutes: int = 30   # leitura do Gmail (retornos) enquanto o bot roda, inclusive fora da janela ativa
     # envio final com "Não sou um robô" (Indeed): avisa no Telegram e espera VOCÊ marcar; 0 = vira pendência na hora
     final_captcha_wait_minutes: float = 4.0
@@ -190,6 +194,8 @@ class BrowserCfg(BaseModel):
     timezone: str = "America/Sao_Paulo"
     headless: bool = False
     slow_mo_ms: int = 0
+    # Windows: janela do bot presa a UMA área de trabalho virtual (vagas/desktop.py). Fora dela a janela fica escondida.
+    pin_desktop: bool = False
 
 
 class LLMCfg(BaseModel):
@@ -201,6 +207,9 @@ class LLMCfg(BaseModel):
     # modelos oferecidos na preparação de entrevista (tela Entrevistas), do mais barato ao mais caro
     prep_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna", "gpt-4.1-mini", "gpt-6.1-terra", "gpt-4.1", "gpt-6.1-sol", "gpt-6-astra"])
     min_answer_confidence: float = 0.6
+    # 3/12: pergunta pendente (sem regra/banco) é respondida pela IA a cada volta do `run` e a vaga volta à fila
+    # (`vagas/autopend.py`); só o que for dado pessoal/documento (always_ask_topics) continua com a pessoa
+    auto_resolve_pending: bool = False
     always_ask_topics: list[str] = Field(default_factory=list)
     # Teto de gasto com IA. 0 = sem teto. O freio degrada em vez de quebrar: sem orçamento,
     # só roda o que é determinístico (classificador de regras, currículo reaproveitado, banco de respostas).
@@ -228,6 +237,9 @@ class LLMCfg(BaseModel):
 
 class ResumeCfg(BaseModel):
     language: str = "auto"
+    # 3/12: true = currículo escrito pela IA para CADA vaga (sem reaproveitar a biblioteca, salvo descrição idêntica);
+    # sem orçamento cai no caminho sem IA de sempre
+    always_tailor: bool = False
     adapt_seniority: bool = True
     # skill_years e years_experience_total do perfil são os REAIS (sênior); por nível usamos uma fração
     seniority_years_factor: dict[str, float] = Field(default_factory=lambda: {"junior": 0.25, "mid": 0.5, "senior": 1.0, "lead": 1.0, "unspecified": 1.0})
@@ -247,6 +259,7 @@ class ApplyCfg(BaseModel):
     pause_before_submit: bool = False     # no modo interativo, pede confirmação antes de enviar
     min_fit_score: int = 0                # 0 = aplica para toda vaga de dev; >0 filtra por aderência
     apply_once_per_company_days: int = 0  # 0 = desligado; N = no máximo 1 candidatura por empresa a cada N dias
+    audit_rate: float = 0.0   # fração das candidaturas com a tela de cada etapa salva em data/audit (revisão visual)
     social_login_linkedin: bool = True    # site com "Entrar/Candidatar-se com LinkedIn": usa a conta do LinkedIn já logada
     max_attempts: int = 2                 # tentativas por vaga antes de marcar como failed definitivo
 
@@ -278,6 +291,19 @@ class LinkedInCfg(BaseModel):
     auto_apply: bool = False
 
 
+class SelfHeal(BaseModel):
+    """Agente que corrige falhas de inscrição com o Claude Code (vagas/selfheal.py). Desligado por padrão."""
+    enabled: bool = False
+    max_runs_per_day: int = 3          # cada rodada gasta a assinatura do Claude Code da pessoa
+    min_hours_between: float = 2
+    min_occurrences: int = 2           # falha que aconteceu uma vez só não dispara o agente
+    window_hours: int = 48
+    model: str = "sonnet"
+    max_turns: int = 40
+    timeout_minutes: int = 25
+    auto_restart: bool = True          # reinicia a leva com o código novo quando os testes passam
+
+
 class Settings(BaseModel):
     linkedin: LinkedInCfg = Field(default_factory=LinkedInCfg)
     discovery: Discovery = Field(default_factory=Discovery)
@@ -286,6 +312,7 @@ class Settings(BaseModel):
     filters: Filters = Field(default_factory=Filters)
     airlines: Airlines = Field(default_factory=Airlines)
     region_track: RegionTrack = Field(default_factory=RegionTrack)
+    selfheal: SelfHeal = Field(default_factory=SelfHeal)
     fitcultural: FitCultural = Field(default_factory=FitCultural)
     remote_access: bool = True     # link do painel para o celular (túnel Cloudflare + chave, vagas/remote.py)
     limits: Limits = Field(default_factory=Limits)

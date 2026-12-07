@@ -170,6 +170,35 @@ class RunSummary:
     items: list[tuple[str, str, str]] = field(default_factory=list)
 
 
+BROWSER_CLOSED_RE = re.compile(r"Target page, context or browser has been closed|Browser has been closed|Target closed", re.I)
+
+
+def _offline_reason(reason: str | None) -> bool:
+    """Motivo de falha com erro de rede ("site externo não abriu", goto…) e a internet fora do ar agora."""
+    from .netcheck import offline_error
+    return offline_error(reason)
+
+
+def _fresh_ts(job: Job) -> float:
+    """Quando a vaga foi publicada (ou, sem data, descoberta), em segundos; 0 se não der para ler."""
+    for v in (job.posted_at, job.discovered_at):
+        try:
+            d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            return d.replace(tzinfo=None).timestamp() if d.tzinfo is None else d.timestamp()
+        except (TypeError, ValueError):
+            continue
+    return 0.0
+
+
+def channel_rank(job: Job) -> int:
+    """Ordem da fila por canal de candidatura (3/12, funil de 586 envios × e-mails de retorno):
+    Gupy avança 21%, Easy Apply do LinkedIn 4%, InHire 2%, outros sites 3%. Gupy primeiro."""
+    urls = " ".join(x or "" for x in (job.url, job.external_url)).lower()
+    if job.source == "gupy" or job.ats == "gupy" or "gupy.io" in urls:
+        return 0
+    return 1
+
+
 class Pipeline:
     def __init__(self, settings: Settings, db: DB, browser: Browser, llm: LLM, profile: dict, qa: QAEngine,
                  dry_run: bool = False, interactive: bool = False, confirm: Callable[[str], bool] | None = None):
@@ -193,13 +222,32 @@ class Pipeline:
             return SOURCES["linkedin"](geo_id=self.s.discovery.linkedin_geo_id, mode=self.s.discovery.linkedin_mode)
         return SOURCES[name]()
 
-    def discover(self, only_source: str | None = None) -> dict[str, int]:
+    def discovery_in_progress(self) -> bool:
+        """Uma volta de busca em fatias começou e ainda não chegou ao fim (cursor em `kv discover_cursor`)."""
+        return int(self.db.kv_get("discover_cursor") or 0) > 0
+
+    def discover(self, only_source: str | None = None, max_minutes: float | None = None) -> dict[str, int]:
+        """Roda as buscas. Com `max_minutes`, roda só uma FATIA (continua de onde parou na próxima chamada) e só marca
+        `last_discovery` quando a volta inteira termina — assim os envios acontecem entre as fatias."""
         page = None
         counts: dict[str, int] = {}
         max_age = self.s.discovery.max_age_hours
         searches = [x for x in self.s.all_searches() if not only_source or x.source == only_source]
-        console.print(f"[dim]{len(searches)} buscas (até {max_age}h)[/]")
-        for s in searches:
+        start = 0
+        if max_minutes and not only_source:
+            start = int(self.db.kv_get("discover_cursor") or 0)
+            if start >= len(searches):
+                start = 0
+        deadline = time.time() + max_minutes * 60 if max_minutes else None
+        console.print(f"[dim]{len(searches)} buscas (até {max_age}h)" + (f" · fatia de {max_minutes:g} min a partir da {start + 1}ª" if deadline else "") + "[/]")
+        done_all = True
+        for i in range(start, len(searches)):
+            s = searches[i]
+            if deadline and time.time() > deadline:
+                self.db.kv_set("discover_cursor", str(i))
+                console.print(f"[dim]fatia de busca encerrada em {i}/{len(searches)}; envio a fila antes de continuar[/]")
+                done_all = False
+                break
             if stopflag.requested():   # Parar do painel: não começa outra busca
                 raise stopflag.StopRequested()
             if s.source not in SOURCES:
@@ -226,7 +274,10 @@ class Pipeline:
             console.print(f"[green]{s.source}[/] '{s.query}': {len(found)} encontradas, {new} novas" + (f" ({old} antigas ignoradas)" if old else ""))
             if getattr(src, "needs_browser", True):
                 h.medium()
-        self.db.kv_set("last_discovery", datetime.now().isoformat(timespec="seconds"))
+        if done_all:
+            if deadline:
+                self.db.kv_set("discover_cursor", "0")
+            self.db.kv_set("last_discovery", datetime.now().isoformat(timespec="seconds"))
         return counts
 
     # ---------- preparação ----------
@@ -273,6 +324,10 @@ class Pipeline:
     def _max_age(self, job: Job) -> int:
         """Idade máxima da vaga: a trilha de companhia aérea tem janela própria (vagas raras)."""
         from .config import AIRLINE_MAX_AGE_HOURS
+        # inscrição que a EMPRESA pediu para concluir (e-mail "não finalizada"): a vaga já era nossa, a idade não conta.
+        # 3/12: 23 dessas foram descartadas por "publicada há mais de 168h" — a Gupy é onde mais se avança (21%)
+        if self.db.kv_get(f"refinish:{job.id}") == "1":
+            return 24 * 365
         if self._airline(job):
             return min(self.s.airlines.max_age_hours, AIRLINE_MAX_AGE_HOURS)
         return self.s.discovery.max_age_hours
@@ -297,6 +352,11 @@ class Pipeline:
             return False
         reason = str(cls.get("reason") or "")
         return bool(re.search(r"desenvolv|\bdev\b|programa[cç]", reason, re.I)) and not NOT_IT_RE.search(reason)
+
+    def _promising(self, job: Job) -> bool:
+        from .areas import DEV_RE, area_of
+        t = job.title or ""
+        return bool(DEV_RE.search(t) or area_of(t, list(self.s.filters.adjacent_areas or [])) or self._track(job))
 
     def _airline(self, job: Job) -> bool:
         from .airlines import is_airline
@@ -367,6 +427,11 @@ class Pipeline:
             try:
                 src.fetch_details(self.browser, page, job)
             except Exception as e:
+                from .netcheck import offline_error, wait_online
+                if offline_error(e):   # internet caiu: a vaga não tem culpa (18/11: 317 vagas perdidas assim)
+                    self.db.set_status(job.id, job.status if job.status in ("new", "queued") else "queued", "sem internet; volta quando a conexão voltar")
+                    wait_online()
+                    return False
                 job.attempts += 1
                 self.db.save_job(job)
                 self.db.set_status(job.id, "queued" if job.attempts < self.s.apply.max_attempts else "failed", f"detalhes falharam: {str(e)[:120]}")
@@ -576,8 +641,16 @@ class Pipeline:
     def prepare_all(self, limit: int | None = None, http_workers: int = 2) -> tuple[int, int]:
         """Classifica as vagas 'new'. Vagas que não precisam do navegador (LinkedIn público) rodam em threads
         paralelas ao navegador, que cuida do Indeed."""
-        jobs = self.db.list_jobs(status="new", limit=limit or 2000)
-        needs_browser = lambda j: getattr(self._source(j.source), "needs_browser", True)
+        jobs = self.db.list_jobs(status="new", limit=5000)
+        if limit:
+            # lote: primeiro os títulos de dev/áreas escolhidas, depois as mais novas (18/11: o lote inteiro era de vagas
+            # fora de TI vindas das buscas por texto, e as boas esperavam horas)
+            jobs.sort(key=lambda j: (0 if self._promising(j) else 1))
+            jobs = jobs[:limit]
+        # Gupy sem descrição (a API às vezes não traz) abre a página: precisa do navegador, que não pode ser usado de
+        # outra thread ("Cannot switch to a different thread", 37 vagas em 18/11)
+        needs_browser = lambda j: getattr(self._source(j.source), "needs_browser", True) or (
+            not (j.description or "").strip() and getattr(self._source(j.source), "details_need_browser", False))
         browser_jobs = [j for j in jobs if needs_browser(j)]
         http_jobs = [j for j in jobs if not needs_browser(j)]
         total = len(jobs)
@@ -676,10 +749,11 @@ class Pipeline:
             if _load(job.resume_path, self.profile) is not None:
                 return Path(job.resume_path)
         warnings: list[str] = []
-        resume = self._reuse_resume(job)
+        tailor = bool(getattr(self.s.resume, "always_tailor", False))
+        resume = self._reuse_resume(job, exact_only=tailor)
         if resume is not None:
             console.print("   [dim]currículo reaproveitado da biblioteca (sem IA)[/]")
-        else:
+        elif not tailor:
             resume, share = self._compose_resume(job)
             if resume is not None:
                 console.print(f"   [dim]currículo montado com bullets já aprendidos (sem IA): {share:.0%} na stack[/]")
@@ -751,7 +825,7 @@ class Pipeline:
         shutil.copy(job.resume_path, dst)
         return dst
 
-    def _reuse_resume(self, job: Job) -> dict | None:
+    def _reuse_resume(self, job: Job, exact_only: bool = False) -> dict | None:
         """Reaproveita um currículo já gerado quando ele serve para esta vaga (sem IA).
         1) descrição idêntica ou mesma empresa+título: serve direto.
         2) qualquer currículo recente do mesmo nível: só se JÁ atingir a meta de adaptação à stack desta vaga
@@ -773,6 +847,8 @@ class Pipeline:
                 data.setdefault("_meta", {})["reused_from"] = Path(r[0]).stem
                 return data
 
+        if exact_only:   # resume.always_tailor: só reaproveita a MESMA vaga; o resto ganha currículo novo da IA
+            return None
         # 2) biblioteca: currículo cujos bullets já cobrem a stack desta vaga. Competências e
         #    headline são ajustados deterministicamente, então não entram no critério de corte.
         from .resume.library import best_match
@@ -806,6 +882,11 @@ class Pipeline:
             self.db.log("error", f"currículo falhou em {job.id}: {e}", job.id)
             return FlowResult("failed", f"currículo falhou: {str(e)[:150]}")
         except Exception as e:
+            from .netcheck import offline_error
+            if offline_error(e):
+                return FlowResult("offline", "sem internet")
+            if BROWSER_CLOSED_RE.search(str(e)):
+                return FlowResult("browser_closed", "navegador fechou no meio da candidatura")
             self.db.log("error", f"applier {applier.name} explodiu: {e}", job.id)
             return FlowResult("failed", f"exceção em {applier.name}: {str(e)[:150]}")
 
@@ -833,7 +914,8 @@ class Pipeline:
         self.db.save_job(job)
         if job.status == "in_progress" and (not job.classification or not job.description):
             if not self.prepare(page, job, force=force):
-                return FlowResult("skipped", job.reason or "")
+                row = self.db.conn.execute("SELECT reason FROM jobs WHERE id=?", (job.id,)).fetchone()
+                return FlowResult("skipped", (row[0] if row else None) or job.reason or "")   # motivo gravado agora, não o antigo
         elif not force:
             if is_too_old(job.posted_at, self._max_age(job)):
                 self.db.set_status(job.id, "skipped", f"publicada há mais de {self._max_age(job)}h")
@@ -872,10 +954,28 @@ class Pipeline:
             self.pacer.mark_limit_hit(job)
             job.status, job.reason = "queued", res.reason
             self.db.save_job(job)
+        elif res.status == "offline" or (res.status == "failed" and _offline_reason(res.reason)):
+            # internet caiu no meio: devolve a tentativa, volta para a fila e espera a conexão
+            from .netcheck import wait_online
+            job.attempts = max(0, job.attempts - 1)
+            job.status, job.reason = "queued", "sem internet; volta quando a conexão voltar"
+            self.db.save_job(job)
+            wait_online()
+            return FlowResult("blocked", "sem internet")
+        elif res.status == "browser_closed":
+            # o Chrome morreu (janela fechada, crash): não é culpa da vaga; devolve a tentativa e sobe outro navegador
+            job.attempts = max(0, job.attempts - 1)
+            job.status, job.reason = "queued", "navegador fechou; tentará de novo"
+            self.db.save_job(job)
+            try:
+                self.browser.restart()
+            except Exception as e:
+                self.db.log("error", f"não consegui reabrir o navegador: {e}", job.id)
+            return FlowResult("blocked", "navegador fechou; reaberto")
         elif res.status == "blocked":
             # o SITE barrou o robô (Cloudflare do Indeed), não a vaga: devolve a tentativa e pausa a fonte
             job.attempts = max(0, job.attempts - 1)
-            job.status, job.reason = "queued", f"{res.reason}; Indeed em pausa"
+            job.status, job.reason = "queued", f"{res.reason}; {job.source.capitalize()} em pausa"
             self.db.save_job(job)
             self.block_source(job.source, res.reason)
         else:
@@ -897,11 +997,15 @@ class Pipeline:
         level = job_seniority(job)
         rank = preferred.index(level) if level in preferred else len(preferred)
         # companhia aérea fura a fila (trilha especial pedida pelo usuário)
-        return (0 if (self._airline(job) or (self._track(job) or {}).get("priority")) else 1, rank, -int((job.classification or {}).get("fit_score") or 0), job.discovered_at)
+        special = 0 if (self._airline(job) or (self._track(job) or {}).get("priority")) else 1
+        # 3/12: mais nova primeiro (quem se candidata nas primeiras horas é visto antes das centenas que chegam depois)
+        return (special, channel_rank(job), rank, -_fresh_ts(job), -int((job.classification or {}).get("fit_score") or 0))
 
     def block_source(self, source: str, reason: str) -> None:
         """Pausa uma fonte inteira (hoje só o Indeed) por `limits.indeed_block_hours` e avisa uma vez no Telegram."""
-        hours = float(self.s.limits.indeed_block_hours or 0)
+        login = "login" in (reason or "").lower()
+        # login caído do LinkedIn: pausa curta (1 h) e uma vaga testa de novo; o painel tira a pausa ao entrar
+        hours = 1.0 if (login and source == "linkedin") else float(self.s.limits.indeed_block_hours or 0)
         if hours <= 0:
             return
         until = (datetime.now() + timedelta(hours=hours)).isoformat(timespec="seconds")
@@ -909,9 +1013,15 @@ class Pipeline:
         self.db.kv_set(f"source_block:{source}", until)
         if not already:
             console.print(f"[yellow]  {source} em pausa até {until[11:16]} ({reason}); as vagas dele continuam na fila[/]")
-            notify(f"⚠️ O {source.capitalize()} pediu verificação humana (Cloudflare/login). Pausei as vagas dele até "
-                   f"{until[11:16]}. Se quiser destravar antes, abra o painel → Abrir no navegador do bot, entre no "
-                   f"{source}.com e confirme o 'sou humano'.")
+        # um aviso a cada 6 h por fonte (antes: um a cada pausa de 3 h, para sempre, com o Indeed parado desde 19/11)
+        last = self.db.kv_get(f"source_block_notified:{source}") or ""
+        if not last or last < (datetime.now() - timedelta(hours=6)).isoformat(timespec="seconds"):
+            self.db.kv_set(f"source_block_notified:{source}", datetime.now().isoformat(timespec="seconds"))
+            waiting = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND source=?", (source,)).fetchone()[0]
+            what = "a sessão (login) caiu" if login else "pediu verificação humana (Cloudflare/login)"
+            notify(f"⚠️ {source.capitalize()}: {what}. {waiting} vagas dele estão paradas na fila esperando, sem gastar "
+                   f"tentativa. Para destravar: painel → Contas e logins → {source.capitalize()} → Entrar, faça o login e "
+                   f"feche a janela; a leva volta sozinha.")
 
     def source_blocked(self, source: str) -> str:
         """Até quando a fonte está em pausa (ISO) ou "" se liberada."""
@@ -977,6 +1087,8 @@ class Pipeline:
             console.print(f"\n[bold cyan]▶ {job.title or '?'}[/] · {job.company or '?'} · {job.source}/{job.apply_type or '?'}  [dim]{job.id}[/]")
             summary.processed += 1
             try:
+                if page is not None and page.is_closed():
+                    page = self.browser.page()
                 res = self.process(page, job, force=force and bool(job_ids))
                 if res.status in ("applied", "already_applied", "skipped") and self.db.kv_get(f"refinish:{job.id}") == "1":
                     self.db.kv_set(f"refinish:{job.id}", "")   # concluída (ou descartada): a trava de reenvio volta a valer

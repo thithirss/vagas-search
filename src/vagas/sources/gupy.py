@@ -39,9 +39,17 @@ def _get_json(url: str) -> dict | list | None:
         return None
 
 
+def local_state(location: str | None) -> str:
+    """"Belo Horizonte, Minas Gerais, Brasil" -> "Minas Gerais" (filtro `state` da API da Gupy)."""
+    parts = [x.strip() for x in (location or "").split(",") if x.strip()]
+    parts = [x for x in parts if x.lower() not in ("brasil", "brazil")]
+    return parts[1] if len(parts) >= 2 else ""
+
+
 class GupySource(Source):
     name = "gupy"
     needs_browser = False
+    details_need_browser = True   # fetch_details abre a página: nunca chamar de thread de HTTP
 
     def search(self, browser: Browser, page: Page | None, s: Search, max_pages: int) -> list[Found]:
         out: list[Found] = []
@@ -52,6 +60,8 @@ class GupySource(Source):
             url = f"{API}?jobName={urllib.parse.quote(s.query)}&offset={offset}&limit={limit}"
             if s.remote_only:
                 url += "&workplaceType=remote"
+            elif local_state(s.location):   # 3/12: sem o estado, a busca local trazia 100 vagas do Brasil todo e as da região se perdiam
+                url += "&state=" + urllib.parse.quote(local_state(s.location))
             data = _get_json(url)
             if data is None:
                 break

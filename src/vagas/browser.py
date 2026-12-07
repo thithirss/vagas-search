@@ -109,6 +109,9 @@ class Browser:
         if not USING_PATCHRIGHT:
             # com Patchright o init script é dispensável (e o próprio Patchright recomenda não injetar)
             self.context.add_init_script(STEALTH_JS)
+        if self.cfg.mode != "cdp" and not self.cfg.headless:
+            from .desktop import start_guard
+            start_guard(self.settings)
         self.context.set_default_timeout(15000)
         self.context.set_default_navigation_timeout(45000)
         return self
@@ -129,6 +132,14 @@ class Browser:
                 except Exception as error:
                     if not re.search(r"closed|already stopped", str(error), re.I):
                         raise
+
+    def restart(self) -> "Browser":
+        """Chrome fechado/morto no meio da leva (janela fechada à mão, crash): sobe um novo no mesmo perfil."""
+        try:
+            self.stop()
+        except Exception:
+            pass
+        return self.start()
 
     def __enter__(self) -> "Browser":
         return self.start()

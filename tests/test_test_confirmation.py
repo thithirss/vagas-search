@@ -31,13 +31,23 @@ class FakeDB:
               VALUES (1, 'comportamental', 'Globalweb', 'gupy:1', 'https://email.gupy.com.br/c/x', '2026-11-14T16:26:00');
         """)
 
+    kv = None
+
+    def kv_get(self, key, default=None):
+        return (self.kv or {}).get(key, default)
+
+    def kv_set(self, key, value):
+        self.kv = {**(self.kv or {}), key: value}
+
     def row(self):
         return dict(self.conn.execute("SELECT done, auto_state FROM email_responses WHERE id=1").fetchone())
 
 
 class ConfirmationTests(unittest.TestCase):
-    def run_tick(self, fill_result, verified):
+    def run_tick(self, fill_result, verified, tries_before=0):
         db, bot = FakeDB(), FakeBot()
+        if tries_before:
+            db.kv_set("fit_try:1", f"{tries_before}|2026-01-01T00:00:00")
         with patch.object(nextsteps, "_bot", return_value=bot), \
              patch("vagas.fitcultural.open_test", return_value="test"), \
              patch("vagas.fitcultural.fill_test", return_value=fill_result), \
@@ -64,6 +74,12 @@ class ConfirmationTests(unittest.TestCase):
     def test_failure_stays_open(self):
         row, sent, v = self.run_tick("failed: questão 3: sem botão de avançar", None)
         v.assert_not_called()
+        self.assertEqual(row["done"], 0)
+        self.assertIn("tento de novo sozinho", row["auto_state"])
+        self.assertEqual(sent, [])   # 26/11: só a última tentativa avisa
+
+    def test_last_failure_warns(self):
+        row, sent, _ = self.run_tick("failed: questão 3: sem botão de avançar", None, nextsteps.FIT_MAX_TRIES - 1)
         self.assertEqual(row["done"], 0)
         self.assertTrue(sent[0].startswith("⚠️"))
 

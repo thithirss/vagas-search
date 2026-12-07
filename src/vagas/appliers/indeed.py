@@ -20,6 +20,10 @@ console = Console()
 UPLOAD_OPTION_RE = re.compile(r"carregar( um| seu| novo)? curr|enviar( um| seu)? curr|upload( a| your)?( new)? resume|fazer upload", re.I)
 
 
+# sessão deslogada: "Candidatar-se no site da empresa" abre o modal "Crie ou acesse uma conta antes de se candidatar…"
+LOGIN_MODAL_RE = re.compile(r"(crie ou acesse uma conta|create or sign in to an account)[\s\S]{0,80}(antes de se candidatar|before applying)", re.I)
+
+
 def _first_visible(page: Page, sels: list[str]):
     for sel in sels:
         try:
@@ -44,6 +48,12 @@ def blocked(ctx: ApplyContext, page: Page) -> FlowResult | None:
         cp = ctx.browser.detect_checkpoint(page)
     except Exception:
         cp = None
+    if not cp and "indeed.com" in (page.url or ""):
+        try:
+            if LOGIN_MODAL_RE.search(page.locator("body").inner_text(timeout=2000)[:3000]):
+                cp = "login"
+        except Exception:
+            pass
     if cp and "indeed.com" in (page.url or ""):
         forms.dump_learn(page, f"indeed_block_{cp}", "indeed", [], f"Indeed bloqueou: {cp}", 0)
         return FlowResult("blocked", f"Indeed pediu verificação ({cp})")

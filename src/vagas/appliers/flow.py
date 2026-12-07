@@ -102,6 +102,36 @@ ENGLISH_ENV_RE = re.compile(
 )
 
 
+STATE_ONLY_RE = re.compile(
+    r"(?:s[oó]|somente|apenas|exclusiv\w+)\s+(?:é\s+|e\s+)?(?:para|a)\s+(?:quem|candidat\w+|pessoas?)\s+"
+    r"(?:mora|reside|resid\w+|moram)\s+(?:no|em|na)\s+(?:estado\s+(?:de|do|da)\s+)?([A-Za-zÀ-ÿ ]{3,22}?)(?=[:.,;<]|\s+com\b|\s+e\b|$)",
+    re.I,
+)
+_UF_NAMES = {
+    "acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE",
+    "distrito federal": "DF", "espirito santo": "ES", "goias": "GO", "maranhao": "MA", "mato grosso": "MT",
+    "mato grosso do sul": "MS", "minas gerais": "MG", "para": "PA", "paraiba": "PB", "parana": "PR",
+    "pernambuco": "PE", "piaui": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN",
+    "rio grande do sul": "RS", "rondonia": "RO", "roraima": "RR", "santa catarina": "SC",
+    "sao paulo": "SP", "sergipe": "SE", "tocantins": "TO",
+}
+
+
+def state_restriction(html: str, profile_state: str) -> str:
+    """Estado exigido pela página ("só para quem mora no estado de São Paulo") quando difere do perfil, senão ''."""
+    import unicodedata
+    mine = (profile_state or "").strip().upper()
+    if len(mine) != 2:
+        return ""
+    plain = re.sub(r"<[^>]+>", " ", html or "")
+    m = STATE_ONLY_RE.search(re.sub(r"\s+", " ", plain))
+    if not m:
+        return ""
+    name = "".join(c for c in unicodedata.normalize("NFD", m.group(1).strip().lower()) if unicodedata.category(c) != "Mn")
+    uf = _UF_NAMES.get(name)
+    return m.group(1).strip() if uf and uf != mine else ""
+
+
 def _host_blacklisted(url: str, lista) -> str:
     """Entrada da blacklist que casa com a URL atual, ou "".
 
@@ -219,6 +249,13 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
             (f for f in fields if ENGLISH_ENV_RE.search(f.q.label or "")), None)
         if amb is not None:
             return FlowResult("skipped", f"formulário indica trabalho em inglês: '{(amb.q.label or '')[:60]}'", step, answers_log)
+        if fields and step == 0:
+            try:
+                only = state_restriction(page.content(), (ctx.profile.get("personal") or {}).get("state") or "")
+            except Exception:
+                only = ""
+            if only:
+                return FlowResult("skipped", f"vaga só para quem mora em {only} (perfil é de outro estado)", step, answers_log)
         forms.prefetch_combobox_options(scope, fields)
         intelligence.observe(scope, fields)
         intelligence.understand(scope, fields)
@@ -356,6 +393,8 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
             continue
         if not btn:
             text = forms.page_text(page, root_selector) + ("\n" + forms.page_text(scope) if scope is not page else "")
+            if step > 0 and not SUCCESS_RE.search(text):
+                text += "\n" + forms.frames_text(page)
             if SUCCESS_RE.search(text) or re.search(r"/(confirmation|confirmacao|thank-?you|obrigado|success|sucesso|candidatura-enviada)\b", page.url or "", re.I):
                 return FlowResult("applied", "sucesso (sem botão restante)", step + 1, answers_log)
             if forms.CLOSED_RE.search(page.url or "") or (not fields and forms.CLOSED_RE.search(text[:2000])):
@@ -379,7 +418,7 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
                     if modal or loading or forms.find_action_button(page, root_for_scope):
                         found = True
                         break
-                    if SUCCESS_RE.search(forms.page_text(page, root_selector)):
+                    if SUCCESS_RE.search(forms.page_text(page, root_selector) + "\n" + forms.frames_text(page)):
                         return FlowResult("applied", "sucesso (sem botão restante)", step + 1, answers_log)
                 if found:
                     continue
@@ -482,7 +521,24 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
             btn_text = loc.inner_text(timeout=1000).strip()[:30]
         except Exception:
             btn_text = "?"
+        # conferência antes do clique (19/11, DevHunt/Pandapé: a data de nascimento foi preenchida e estava VAZIA na tela
+        # na hora de enviar — algum outro campo, como a busca de CEP, re-renderizou o bloco): refaz o que voltou vazio
+        filled_text = {e["q"]: e["a"] for e in answers_log if e.get("ok") and isinstance(e.get("a"), str)
+                       and e["a"] not in ("<currículo>", "<senha>")}
+        if filled_text:
+            try:
+                scope3, fields3 = forms.best_scope(page, root_selector)
+                for f3 in fields3:
+                    if f3.q.kind in ("text", "date", "tel", "email", "number", "textarea") and not f3.is_filled \
+                            and (f3.q.label or "")[:200] in filled_text:
+                        ok3 = forms.fill_field(scope3, f3, filled_text[(f3.q.label or "")[:200]], ctx.resume)
+                        console.print(f"[yellow]  etapa {step}: '{f3.q.label[:40]}' tinha voltado vazio; preenchi de novo "
+                                      f"({'ok' if ok3 else 'falhou'})[/]")
+            except Exception:
+                pass
         console.print(f"[dim]  etapa {step}: {len(fields)} campos, clicando '{btn_text}' ({kind})[/]")
+        if fields:
+            forms.audit_shot(page, job.id, step, ctx.settings)   # tela preenchida para revisão (apply.audit_rate)
         clicked = False
         last_err: Exception | None = None
         for attempt in range(3):
@@ -518,6 +574,8 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
         text = forms.page_text(page, root_selector) or forms.page_text(page)
         if scope_after is not page:
             text += "\n" + forms.page_text(scope_after)   # tela de "obrigado" pode estar dentro do iframe (InHire/Quill Forms)
+        if not SUCCESS_RE.search(text):
+            text += "\n" + forms.frames_text(page)   # modal em iframe (TOTVS atracaodetalentos: "Você se candidatou com sucesso")
         if SUCCESS_RE.search(text) or (kind == "submit" and re.search(r"/(confirmation|confirmacao|thank-?you|obrigado|success|sucesso|applied|candidatura-enviada)\b", page.url or "", re.I)):
             intelligence.observe(scope_after, fields_after)
             return FlowResult("applied", "sucesso", step + 1, answers_log)
