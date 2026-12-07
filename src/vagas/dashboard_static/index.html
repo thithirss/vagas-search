@@ -800,6 +800,7 @@ async function act(btn, fn, okMsg) {
 
 // ---------- views ----------
 const views = {};
+let pendingOrder = 'desc';
 views.hoje = async () => {
   const o = await api('/api/overview'); const k = o.kpi;
   return () => {
@@ -930,6 +931,11 @@ views.pendencias = async () => {
     groups.get(key).push(p);
     return groups;
   }, new Map()).values()];
+  const stamp = p => Date.parse(p.created_at || '') || 0;
+  const direction = pendingOrder === 'asc' ? 1 : -1;
+  qgroups.forEach(group => group.sort((a, b) => stamp(b) - stamp(a)));
+  qgroups.sort((a, b) => direction * (stamp(a[0]) - stamp(b[0])));
+  notes.sort((a, b) => direction * (stamp(a) - stamp(b)));
   setHead('Precisa de você', rows.length ? `${qgroups.length} vaga(s) com ${qs.length} pergunta(s) e ${notes.length} aviso(s)` : 'nada pendente');
   const meta = p => `<div class="meta">${fmtDT(p.created_at)}${p.title ? ` · ${esc(p.title)} · ${esc(p.company)}` : ''}${p.job_status ? ` · ${st(p.job_status)}` : ''}</div>`;
   const question = p => `<div class="pending-question" data-q="${p.id}"><div class="q">${esc(p.question)}</div>
@@ -947,10 +953,13 @@ views.pendencias = async () => {
       ${p.job_id ? `<button class="btn" data-resolved="${p.id}">Já resolvi, recolocar na fila</button>` : `<button class="btn" data-done="${p.id}">Já resolvi</button>`}
       ${p.job_id ? `<button class="btn danger" data-drop="${p.id}">Descartar vaga</button>` : ''}</div></div>`;
   $('#content').innerHTML = `
-    <section class="panel span12"><h2>Vagas com perguntas de formulário <small>${qgroups.length} vagas · ${qs.length} perguntas</small></h2><div class="cards">${qgroups.length ? qgroups.map(qcard).join('') : '<div class="empty">Nenhuma pergunta pendente.</div>'}</div></section>
+    <section class="panel span12"><div class="sent-head" style="margin-bottom:14px"><div><h2>Vagas com perguntas de formulário <small>${qgroups.length} vagas · ${qs.length} perguntas</small></h2></div>
+      <label class="sent-filter" for="pending-order"><span>Ordenar por data</span><select id="pending-order"><option value="desc" ${pendingOrder === 'desc' ? 'selected' : ''}>Mais recentes primeiro</option><option value="asc" ${pendingOrder === 'asc' ? 'selected' : ''}>Mais antigas primeiro</option></select></label></div>
+      <div class="cards">${qgroups.length ? qgroups.map(qcard).join('') : '<div class="empty">Nenhuma pergunta pendente.</div>'}</div></section>
     <section class="panel span12"><h2>Avisos e ações manuais <small>${notes.length} · logins, contas em portais, questionários</small></h2>
       ${notes.some(p => p.url) ? '<div class="small muted" style="margin:-6px 0 12px">"Abrir no navegador do bot" abre um Chrome comum com o perfil do bot. Faça o login, feche a janela e clique em "Já resolvi". Só funciona com o bot parado.</div>' : ''}
       <div class="cards">${notes.length ? notes.map(ncard).join('') : '<div class="empty">Nenhum aviso.</div>'}</div></section>`;
+  $('#pending-order').addEventListener('change', e => { pendingOrder = e.target.value; route(); });
   const reload = () => { route(); refreshCounts(); };
   $$('#content [data-answer]').forEach(b => b.addEventListener('click', async () => {
     const el = b.closest('[data-q]').querySelector('.ans'); const v = (el ? el.value : '').trim();
