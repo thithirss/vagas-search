@@ -285,6 +285,15 @@ def plausible_external_url(url: str | None) -> str | None:
         return plausible_external_url(inner) if inner else None
     if EDITORIAL_RE.search(parsed.path or ""):
         return None
+    # rede social (x.com/krakenfx, instagram.com/lifeatqlik) e blog.* citados na descrição: não são candidatura (4/12)
+    if (SOCIAL_RE.search(host) or host.startswith("blog.")) and not re.search(r"job", parsed.query or "", re.I):
+        return None
+    # página institucional citada na descrição (privacidade, valores, benefícios, e-verify, acomodações): só barra quando
+    # o caminho não tem nada de vaga (jobdetails, /job/123, apply…), para não perder link de candidatura de verdade
+    last = "/" + ((parsed.path or "").rstrip("/").rsplit("/", 1)[-1])
+    if INFO_PAGE_RE.search(parsed.path or "") and (INFO_PAGE_RE.fullmatch(last) or
+                                                  not JOBISH_RE.search((parsed.path or "") + "?" + (parsed.query or ""))):
+        return None
     # página inicial pura (dxc.com/) citada na descrição: não é candidatura, e o bot preenchia o formulário de contato dela
     if (parsed.path or "/") == "/" and not parsed.query:
         return None
@@ -293,6 +302,12 @@ def plausible_external_url(url: str | None) -> str | None:
         return None
     return u
 
+
+SOCIAL_RE = re.compile(r"(^|\.)(x|twitter|instagram|facebook|fb|youtube|tiktok|threads|medium)\.com$|(^|\.)youtu\.be$", re.I)
+INFO_PAGE_RE = re.compile(r"/(?:[\w-]*privacy[\w-]*|privacidade|cookies?|terms|termos|benefits?|beneficios|e-verify|accommodations?|"
+                          r"values|valores|vision[\w-]*|about(?:-us)?|sobre(?:-nos)?|quem-somos|diversity|diversidade|culture|cultura|"
+                          r"[\w-]+-for-all(?:\.html)?|company)(?:/|\.html?|$)", re.I)
+JOBISH_RE = re.compile(r"jobs?(?![a-z])|jobdetails|vagas?(?![a-z])|apply|candidat|position|opening|requisition|posting|\d{5,}", re.I)
 
 # matéria/blog citada na descrição (ex.: relatório do Fórum Econômico Mundial) não é página de candidatura
 EDITORIAL_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:stories|news|noticias|blog|articles?|artigos?|press|insights)/|^/(?:19|20)\d{2}/\d{1,2}/(?:\d{1,2}/)?[^/]+", re.I)

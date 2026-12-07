@@ -304,7 +304,29 @@ class SelfHeal(BaseModel):
     auto_restart: bool = True          # reinicia a leva com o código novo quando os testes passam
 
 
+class EmailApplyCfg(BaseModel):
+    """Candidatura por e-mail (vagas/emailapply.py): vaga cujo texto pede "envie seu currículo para x@y" recebe o
+    currículo adaptado + mensagem curta pelo Gmail (mesma senha de app do leitor de retornos). Desligado por padrão."""
+    enabled: bool = False
+    max_per_day: int = 30               # teto do canal "email" (limits.max_per_source_per_day.email tem prioridade)
+    resend_days: int = 7                # o mesmo endereço não recebe outro currículo antes disso
+    personalize: bool = True            # 1 parágrafo escrito pelo modelo barato com fatos do perfil (sem IA: modelo fixo)
+    fallback_on_failure: bool = True    # vaga de site/LinkedIn sem caminho de candidatura, mas com e-mail no texto
+    # busca em POSTS do LinkedIn (conta logada do bot): recrutadores que pedem currículo por e-mail
+    posts_search: bool = True
+    # termos CURTOS (2-3 palavras): a busca de posts com 4+ palavras quase sempre volta vazia (testado em 4/12)
+    post_queries: list[str] = Field(default_factory=lambda: [
+        "vaga desenvolvedor remoto", "desenvolvedor currículo", "vaga programador currículo",
+        "vaga full stack remoto", "vaga backend remoto", "vaga frontend remoto", "vaga desenvolvedor home office",
+    ])
+    # buscas na região (discovery.local_location): "{city}" vira a cidade; presencial/híbrido só vale nas cidades da região
+    local_post_queries: list[str] = Field(default_factory=lambda: ["vaga desenvolvedor {city}", "programador {city}"])
+    post_scrolls: int = 6               # quantas vezes rola a página de resultados de cada busca
+    posts_every_minutes: int = 60       # ritmo próprio das buscas de posts (rodam entre uma vaga e outra)
+
+
 class Settings(BaseModel):
+    email_apply: EmailApplyCfg = Field(default_factory=EmailApplyCfg)
     linkedin: LinkedInCfg = Field(default_factory=LinkedInCfg)
     discovery: Discovery = Field(default_factory=Discovery)
     searches: list[Search] = Field(default_factory=list)      # buscas extras, além da matriz
@@ -371,6 +393,14 @@ class Settings(BaseModel):
                         add(src, f"{role} {comp}", airline=True)
                         if d.local_location:
                             add(src, f"{role} {comp}", local=True, airline=True)
+        e = self.email_apply
+        if e.enabled and e.posts_search:   # posts do LinkedIn com "envie seu currículo para <e-mail>"
+            for q in e.post_queries:
+                add("linkedin_posts", q)
+            city = (d.local_location or "").split(",")[0].strip()
+            if d.local_enabled and city:
+                for q in e.local_post_queries:
+                    add("linkedin_posts", q.format(city=city), local=True)
         return out
 
     @property

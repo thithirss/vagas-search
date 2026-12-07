@@ -462,6 +462,13 @@ class DB:
                 "UPDATE jobs SET status='queued', reason='voltou: login do LinkedIn', attempts=0, updated_at=? "
                 "WHERE id=? AND status IN ('pending_question','failed','needs_user') "
                 "AND NOT EXISTS (SELECT 1 FROM pending_questions p WHERE p.job_id=jobs.id AND p.answered_at IS NULL)", (ts, jid))
+        # 4/12: aviso "O site <host> exige conta" de um site onde o bot JÁ entra sozinho com o LinkedIn (social_login:<host>)
+        # não pede mais nada (30 avisos antigos da TOTVS, que hoje envia sem conta)
+        hosts = [r[0].split(":", 1)[1] for r in self.conn.execute("SELECT key FROM kv WHERE key LIKE 'social_login:%'").fetchall()]
+        for host in hosts:
+            n += self.conn.execute(
+                "UPDATE pending_questions SET answer='o bot já entra sozinho (login com LinkedIn)', answered_at=? "
+                "WHERE answered_at IS NULL AND question LIKE ?", (ts, f"O site {host} %")).rowcount
         return n
 
     def answer_pending(self, qid: int, answer: str) -> None:

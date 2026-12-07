@@ -33,6 +33,7 @@ class Found:
             title=clean(self.title), company=clean(self.company), location=clean(self.location),
             posted_at=self.posted_at, apply_type=self.apply_hint if self.apply_hint != "unknown" else None,
             ats=self.ats, status="applied" if self.already_applied else "new",
+            description=self.extra.get("description") or None,   # fontes que já trazem o texto (posts do LinkedIn)
             reason="já aplicada manualmente (badge na listagem)" if self.already_applied else None,
         )
 

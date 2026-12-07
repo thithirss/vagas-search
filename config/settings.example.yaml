@@ -269,6 +269,21 @@ apply:
   social_login_linkedin: true
   max_attempts: 2
 
+# Currículo por e-mail (vagas/emailapply.py): vaga cujo texto pede "envie seu currículo para x@empresa" recebe o
+# currículo adaptado + uma mensagem curta, enviados pelo SEU Gmail (precisa de GMAIL_APP_PASSWORD no .env).
+# As vagas passam pelos mesmos filtros das outras (dev, nível, remoto ou região, idade). Cópia de cada e-mail em
+# data/email_apply/<data>/. Também dá para ligar pelo painel: Preferências → Currículo por e-mail.
+email_apply:
+  enabled: false
+  max_per_day: 30
+  resend_days: 7                # o mesmo endereço não recebe outro currículo antes disso
+  personalize: true             # 1 parágrafo do modelo barato com fatos do perfil (false = texto fixo)
+  fallback_on_failure: true     # vaga do LinkedIn/site sem botão de candidatura, mas com e-mail na descrição
+  posts_search: true            # busca posts de recrutadores no LinkedIn (conta logada do bot)
+  post_queries: ["vaga desenvolvedor remoto", "desenvolvedor currículo", "vaga programador currículo",
+                 "vaga full stack remoto", "vaga backend remoto", "vaga frontend remoto", "vaga desenvolvedor home office"]
+  local_post_queries: ["vaga desenvolvedor {city}", "programador {city}"]   # {city} = cidade de discovery.local_location
+
 courses:
   auto_suggest: true            # sugere >= min_udemy cursos da Udemy por stack nova (cache em config/courses.yaml, sem repesquisar)
   min_udemy: 3

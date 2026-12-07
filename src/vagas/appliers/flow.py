@@ -157,7 +157,11 @@ CAPTCHA_GATE_JS = r"""() => {
   const solved = !!(t && (t.value || '').length > 20);
   const submit = [...document.querySelectorAll('button')].find(b =>
       /enviar|submit|finalizar|concluir/i.test((b.innerText || '') + ' ' + (b.getAttribute('name') || '')));
-  return {widget, solved, submitDisabled: !!(submit && (submit.disabled || submit.getAttribute('aria-disabled') === 'true'))};
+  // InHire (4/12): depois de preencher abre um modal "Confirme que você é humano / Marque a caixa abaixo" (Turnstile)
+  // por cima do painel; os únicos botões visíveis viravam "Sobre a empresa"/"Vagas" e a vaga caía em "não achei botão"
+  const body = (document.body && document.body.innerText) || '';
+  const humanModal = /confirme que voc[eê] [eé] humano|verify (that )?you are (a )?human|confirm (that )?you are (a )?human|prove you('| a)re (a )?human/i.test(body);
+  return {widget, solved, humanModal, submitDisabled: !!(submit && (submit.disabled || submit.getAttribute('aria-disabled') === 'true'))};
 }"""
 
 
@@ -168,7 +172,7 @@ def _captcha_gate(scope) -> dict:
         return {}
 
 
-def _wait_final_captcha(ctx: ApplyContext, page, scope, job: Job) -> bool:
+def _wait_final_captcha(ctx: ApplyContext, page, scope, job: Job, human_modal: bool = False) -> bool:
     """O envio final pede "Não sou um robô" (Indeed: reCAPTCHA logo acima de "Enviar sua candidatura", que fica
     desabilitado até alguém marcar). O robô NUNCA resolve captcha: avisa (Telegram) e espera VOCÊ marcar na janela
     do navegador do bot. Antes disso o fluxo morria com "não achei botão de avançar/enviar" com tudo preenchido —
@@ -189,8 +193,8 @@ def _wait_final_captcha(ctx: ApplyContext, page, scope, job: Job) -> bool:
         if stopflag.requested():
             return False
         time.sleep(3)
-        g = _captcha_gate(scope)
-        if g.get("solved") or (g and not g.get("submitDisabled")):
+        g = _captcha_gate(page if human_modal else scope)
+        if g.get("solved") or (human_modal and g and not g.get("humanModal")) or (not human_modal and g and not g.get("submitDisabled")):
             console.print("[green]  ✔ captcha marcado; enviando[/]")
             time.sleep(1.5)
             return True
@@ -234,6 +238,22 @@ def run_form_flow(ctx: ApplyContext, page: Page, job: Job, *, ats: str, root_sel
         text = forms.page_text(page, root_selector)
         if SUCCESS_RE.search(text):
             return FlowResult("applied", "envio confirmado na página", step, answers_log)
+        g = _captcha_gate(page)
+        if g.get("humanModal") and not g.get("solved") and not ctx.dry_run:
+            # o robô NUNCA marca captcha. Espera liberar sozinho (o Turnstile costuma passar em segundos) ou a pessoa
+            # marcar; senão vira pendência com o link SEM gastar tentativa (antes: "não achei botão", tentativa perdida)
+            deadline = time.time() + 20
+            while time.time() < deadline and g.get("humanModal") and not g.get("solved"):
+                time.sleep(2)
+                g = _captcha_gate(page)
+            if g.get("humanModal") and not g.get("solved") and not _wait_final_captcha(ctx, page, page, job, human_modal=True):
+                try:
+                    ctx.db.add_pending_question(job.id, f"O site pediu \"Confirme que você é humano\" no envio (o resto já foi preenchido). Marque a caixinha e envie: {page.url}", "link", [], "")
+                except Exception:
+                    pass
+                forms.dump_learn(page, job.id, ats, fields, "captcha 'confirme que você é humano' (ninguém marcou)", step)
+                return FlowResult("needs_user", "site pediu 'confirme que você é humano' (pendência com o link)", step, answers_log)
+            continue
         if LIMIT_RE.search(text):
             return FlowResult("limit", "limite diário de candidaturas atingido", step, answers_log)
         if ALREADY_RE.search(text):

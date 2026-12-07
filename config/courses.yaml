@@ -2396,3 +2396,47 @@ stacks:
     url: ''
     status: todo
     year: ''
+  ionic:
+  - name: Ionic 6 - Desenvolvimento de aplicativos Android e iOS
+    issuer: Udemy
+    hours: 0
+    url: ''
+    status: todo
+    year: ''
+  - name: Ionic 5 - Desenvolvimento de aplicativos Android e iOS
+    issuer: Udemy
+    hours: 0
+    url: ''
+    status: todo
+    year: ''
+  - name: Ionic 4 - Desenvolvimento de aplicativos Android e iOS
+    issuer: Udemy
+    hours: 0
+    url: ''
+    status: todo
+    year: ''
+  jwt:
+  - name: Node.js do Zero a Maestria com diversos Projetos
+    issuer: Udemy
+    hours: 35
+    url: ''
+    status: todo
+    year: ''
+  - name: 'Node.js, Express, MongoDB & More: The Complete Bootcamp'
+    issuer: Udemy
+    hours: 42
+    url: ''
+    status: todo
+    year: ''
+  - name: 'NestJS: The Complete Developer''s Guide'
+    issuer: Udemy
+    hours: 14
+    url: ''
+    status: todo
+    year: ''
+  - name: Server-side Development with NodeJS, Express and MongoDB
+    issuer: Coursera
+    hours: 32
+    url: ''
+    status: todo
+    year: ''

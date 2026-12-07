@@ -171,7 +171,9 @@ class GenericApplier(Applier):
         try:
             # Pandapé/InfoJobs: "Candidate-se com ▾" fica num bloco "dropdown-unstyled-menu" (que `usable` descarta como
             # menu); o item "Seu currículo" (/ApplyCT/<id>) é o formulário SEM conta — vai direto nele (19/11)
-            direct = page.locator("a[href*='/ApplyCT/'], a.apply[href*='/apply/'], a.dialogApplyBtn[href*='/apply/'], button.dropdown-toggle[href*='/apply/'], a[href*='/talentcommunity/apply/']").first
+            # Gupy (4/12): o botão virou <a data-testid="apply-link" href="/candidates/jobs/<id>/apply">; o clique não navegava
+            # e o fluxo clicava "Candidatar-se" 20 vezes até "excedeu 20 etapas" (16 vagas em 3 dias). Navegar direto.
+            direct = page.locator("a[href*='/ApplyCT/'], a.apply[href*='/apply/'], a.dialogApplyBtn[href*='/apply/'], button.dropdown-toggle[href*='/apply/'], a[href*='/talentcommunity/apply/'], a[href*='/candidates/jobs/'][href*='/apply']").first
             href = direct.get_attribute("href") if direct.count() else None
         except Exception:
             href = None
@@ -321,6 +323,8 @@ class GenericApplier(Applier):
             except Exception:
                 pass
         if not ok:
+            ok = self._after_oauth_callback(ctx, popup or page, origin)
+        if not ok:
             console.print(f"[yellow]  login social com LinkedIn não concluiu em {origin}[/]")
             return False
         try:
@@ -332,6 +336,32 @@ class GenericApplier(Applier):
         self._wait_render(page)
         dismiss_cookies(page)
         return True
+
+    def _after_oauth_callback(self, ctx: ApplyContext, page: Page, origin: str) -> bool:
+        """O LinkedIn autorizou e o site parou na própria tela de retorno (Solides: auth.vagas.solides.com.br/auth/sign-in/
+        linkedin/callback?code=…; 21 vagas viraram "faça login no portal" de 26/11 a 3/12). Espera o redirect mais um pouco;
+        se a tela tiver formulário de verdade (cadastro/complemento, sem senha), segue para o fluxo de formulário preencher;
+        senão salva o dump em data/learn/social para diagnóstico."""
+        try:
+            if page.is_closed():
+                return True
+            end = time.time() + 25
+            while time.time() < end and "linkedin.com" not in (page.url or "") and re.search(r"callback|[?&]code=", page.url or ""):
+                time.sleep(1.5)
+            url = page.url or ""
+            if "linkedin.com" in url:
+                return False
+            if not LOGIN_WALL_RE.search(url):
+                return True
+            self._wait_render(page, 6)
+            _, fields = forms.best_scope(page)
+            if len(fields) >= 2 and not any(f.q.kind == "password" for f in fields):
+                console.print(f"[cyan]  {origin}: login social voltou com formulário de cadastro; seguindo para preencher[/]")
+                return True
+            forms.dump_learn(page, "social_" + origin, "social", fields, "login social parou em " + url[:120], 0)
+        except Exception:
+            pass
+        return False
 
     def _handle_login_wall(self, ctx: ApplyContext, page: Page) -> bool:
         url = page.url or ""
@@ -432,6 +462,15 @@ class GenericApplier(Applier):
         # ATS que já sabemos exigir conta própria (Workday, SuccessFactors…): sem ninguém no navegador, pula na chegada.
         # Antes o robô começava a preencher o CADASTRO (e-mail + senha) do Workday até travar.
         from urllib.parse import urlparse
+        # fonte direta (Gupy…): na retentativa a descrição já existe, `prepare` não reabre a vaga e a aba ficava na página
+        # anterior (LinkedIn) — o fluxo clicava "Candidatar-se" 20 vezes lá (4/12, "excedeu 20 etapas @ gupy.io").
+        if job.source not in ("linkedin", "indeed"):
+            target_url = job.external_url or job.url or ""
+            t_host = urlparse(target_url).netloc
+            if target_url.startswith("http") and t_host and urlparse(page.url or "").netloc != t_host:
+                if not ctx.browser.goto(page, target_url):
+                    return FlowResult("needs_user", f"verificação ao abrir {t_host}; candidatura aguardando sua ação")
+                h.medium()
         host = urlparse(page.url or "").netloc
         if own_platform_login(page.url or ""):
             # o "site da empresa" era a tela de cadastro/login do PRÓPRIO LinkedIn: a sessão caiu. De 26/11 a 2/12 isso
@@ -518,7 +557,7 @@ class GupyApplier(GenericApplier):
 
     def apply(self, ctx: ApplyContext, page: Page, job: Job) -> FlowResult:
         result = super().apply(ctx, page, job)
-        if result.status != "failed" or not re.search(r"formulário|mesma etapa", result.reason):
+        if result.status != "failed" or not re.search(r"formulário|mesma etapa|excedeu|botão de avançar", result.reason):
             return result
         # A candidatura rápida pode não carregar. O portal oficial usa o mesmo jobId.
         import base64
@@ -541,7 +580,7 @@ class GupyApplier(GenericApplier):
         return super().apply(ctx, page, job)
 
     def _auto_login(self, ctx: ApplyContext, page: Page) -> bool:
-        """Login na Gupy com GUPY_PASSWORD (.env): e-mail + senha, 'Acessar conta', Turnstile, 'Acessar conta' de novo."""
+        """Login na Gupy com GUPY_PASSWORD (.env): e-mail + senha, 'Acessar conta'; só segue se o Turnstile liberar sozinho."""
         import os
         pwd = os.environ.get("GUPY_PASSWORD", "").strip()
         email = ((ctx.profile.get("personal") or {}).get("email") or "").strip()
@@ -555,9 +594,8 @@ class GupyApplier(GenericApplier):
             h.short()
             btn = page.get_by_role("button", name=re.compile(r"^acessar conta", re.I)).first
             btn.click(timeout=5000)
-            # Turnstile: clica no checkbox pela posição do iframe
+            # espera o redirect (o Turnstile, se houver, tem de liberar sozinho)
             deadline = time.time() + 25
-            clicked = False
             while time.time() < deadline:
                 time.sleep(1.0)
                 if "signin" not in page.url and "login" not in page.url:
@@ -570,17 +608,7 @@ class GupyApplier(GenericApplier):
                             return True
                 except Exception:
                     pass
-                if not clicked:
-                    try:
-                        fr = page.locator("iframe[src*='challenges.cloudflare']").first
-                        box = fr.bounding_box() if fr.count() else None
-                        if box:
-                            page.mouse.move(box["x"] + 30, box["y"] + box["height"] / 2, steps=10)
-                            time.sleep(0.3)
-                            page.mouse.click(box["x"] + 30, box["y"] + box["height"] / 2)
-                            clicked = True
-                    except Exception:
-                        pass
+                # o robô NUNCA marca captcha (Turnstile): se o desafio não liberar sozinho, o login falha e cai no LinkedIn/pessoa
             return "signin" not in page.url and "login" not in page.url
         except Exception as e:
             console.print(f"[yellow]  login Gupy automático falhou: {str(e)[:100]}[/]")

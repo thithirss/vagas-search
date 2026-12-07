@@ -76,6 +76,13 @@ class PendingGroupsTest(unittest.TestCase):
         self.assertEqual(self.db.get_job("li").status, "queued")
         self.assertEqual(self.db.get_job("li").attempts, 0)
 
+    def test_account_note_closed_when_bot_logs_in_with_linkedin(self):
+        self.pq(None, "O site centraldocandidato.totvs.app exige conta/login para candidatar. Crie a conta uma vez.", field_type="link")
+        self.pq(None, "O site outro.com.br exige conta para candidatar. Crie a conta uma vez.", field_type="link")
+        self.db.kv_set("social_login:centraldocandidato.totvs.app", "linkedin")
+        groups = self.data.pending_groups()
+        self.assertEqual([g["question"][:20] for g in groups], ["O site outro.com.br "])
+
     def test_resolve_many_ids(self):
         for i in range(2):
             self.job(f"c{i}")

@@ -104,6 +104,8 @@ class Pacer:
         return int((nxt - now).total_seconds())
 
     def bucket(self, job: Job) -> str:
+        if (job.apply_type or "") == "email":
+            return "email"
         if job.source == "linkedin" and job.apply_type == "easy_apply":
             return "linkedin"
         if job.source == "indeed" and job.apply_type == "indeed_apply":
@@ -116,6 +118,8 @@ class Pacer:
             return False, f"teto diário total atingido ({total})"
         b = self.bucket(job)
         cap = self.s.limits.max_per_source_per_day.get(b)
+        if cap is None and b == "email":
+            cap = self.s.email_apply.max_per_day
         if cap is not None and self.db.applied_today(b) >= cap:
             return False, f"teto diário de '{b}' atingido ({cap})"
         if self.db.kv_get(f"limit_hit:{b}:{date.today().isoformat()}"):
@@ -233,6 +237,8 @@ class Pipeline:
         counts: dict[str, int] = {}
         max_age = self.s.discovery.max_age_hours
         searches = [x for x in self.s.all_searches() if not only_source or x.source == only_source]
+        if only_source != "linkedin_posts":   # posts têm ritmo próprio (posts_tick), fora da volta grande
+            searches = [x for x in searches if x.source != "linkedin_posts"]
         start = 0
         if max_minutes and not only_source:
             start = int(self.db.kv_get("discover_cursor") or 0)
@@ -857,6 +863,9 @@ class Pipeline:
 
     # ---------- candidatura ----------
     def _applier(self, job: Job):
+        if (job.apply_type or "") == "email":
+            from .emailapply import EmailApplier
+            return EmailApplier()
         if job.source == "linkedin":
             if job.apply_type == "easy_apply":
                 return LinkedInEasyApplyApplier()
@@ -979,8 +988,15 @@ class Pipeline:
             self.db.save_job(job)
             self.block_source(job.source, res.reason)
         else:
-            job.status = "queued" if job.attempts < self.s.apply.max_attempts else "failed"
-            job.reason = res.reason
+            from .emailapply import fallback_address
+            addr = fallback_address(self.s, job, res.reason) if res.status == "failed" else None
+            if addr:
+                # o site não deu caminho, mas a descrição pede currículo por e-mail: muda o canal (uma vez) e volta à fila
+                job.apply_type, job.attempts = "email", 0
+                job.status, job.reason = "queued", f"{(res.reason or '')[:60]}; vai por e-mail para {addr}"
+            else:
+                job.status = "queued" if job.attempts < self.s.apply.max_attempts else "failed"
+                job.reason = res.reason
             self.db.save_job(job)
         self.db.log("info", f"{res.status}: {res.reason}", job.id, {"steps": res.steps, "bucket": bucket})
         if res.status in ('failed', 'needs_user') and self.s.llm.analyze_failures:
@@ -1028,6 +1044,50 @@ class Pipeline:
         until = self.db.kv_get(f"source_block:{source}") or ""
         return until if until and until > datetime.now().isoformat(timespec="seconds") else ""
 
+    def posts_tick(self, force: bool = False) -> list[Job]:
+        """Buscas de posts do LinkedIn (candidatura por e-mail) no ritmo próprio `email_apply.posts_every_minutes`,
+        fora da volta grande de busca (que só roda entre passadas inteiras pela fila). Devolve as vagas que entraram
+        na fila agora, para irem na frente."""
+        e = self.s.email_apply
+        if not (e.enabled and e.posts_search):
+            return []
+        last = self.db.kv_get("posts_last")
+        if not force and last and datetime.fromisoformat(last) + timedelta(minutes=e.posts_every_minutes) > datetime.now():
+            return []
+        self.db.kv_set("posts_last", datetime.now().isoformat(timespec="seconds"))
+        page = self.browser.page()
+        src = self._source("linkedin_posts")
+        new_ids: list[str] = []
+        for s in [x for x in self.s.all_searches() if x.source == "linkedin_posts"]:
+            if stopflag.requested():
+                break
+            try:
+                found = src.search(self.browser, page, s, 1)
+            except Exception as ex:
+                console.print(f"[red]posts '{s.query}': {ex}[/]")
+                if "deslogado" in str(ex):
+                    break
+                continue
+            n = 0
+            for f in found:
+                job = f.to_job()
+                if is_too_old(job.posted_at, self._max_age(job)):
+                    continue
+                if self.db.upsert_job(job):
+                    new_ids.append(job.id); n += 1
+            console.print(f"[green]posts[/] '{s.query}': {len(found)} com e-mail, {n} novas")
+        out = []
+        for jid in new_ids:
+            job = self.db.get_job(jid)
+            try:
+                if job and self.prepare(page, job):
+                    out.append(self.db.get_job(jid))
+            except Exception as ex:
+                self.db.log("error", f"prepare de post falhou: {ex}", jid)
+        if new_ids:
+            console.print(f"[bold]posts:[/] {len(new_ids)} novas · {len(out)} na fila (vão na frente)")
+        return [j for j in out if j and j.status == "queued"]
+
     def process_queue(self, limit: int | None = None, job_ids: list[str] | None = None, force: bool = False) -> RunSummary:
         summary = RunSummary()
         presas = self.db.recover_stale_in_progress()
@@ -1039,7 +1099,14 @@ class Pipeline:
         else:
             jobs = self.db.queue()
             jobs.sort(key=self._queue_priority)
-        for job in jobs:
+        jobs = list(jobs)
+        while jobs:
+            if not job_ids:
+                try:   # posts com e-mail de candidatura: busca a cada hora e as novas furam a fila (post envelhece rápido)
+                    jobs[:0] = self.posts_tick()
+                except Exception as e:
+                    self.db.log("error", f"busca de posts falhou: {e}")
+            job = jobs.pop(0)
             if stopflag.requested():   # painel pediu para parar: sai entre uma vaga e outra
                 summary.stopped_reason = "parado por você no painel"
                 break
@@ -1056,6 +1123,8 @@ class Pipeline:
                 break
             if not job_ids and self.source_blocked(job.source):
                 continue   # Indeed em pausa (Cloudflare): fica na fila, sem tentativa gasta
+            if (job.apply_type or "") == "email" and not self.s.email_apply.enabled:
+                continue   # candidatura por e-mail desligada (email_apply.enabled): fica na fila
             ok, why = self.pacer.can_apply(job)
             if not ok:
                 if "total" in why:
