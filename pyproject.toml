@@ -16,6 +16,9 @@ dependencies = [
   "python-dotenv>=1",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
 [project.scripts]
 vagas = "vagas.cli:app"
 
