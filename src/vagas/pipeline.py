@@ -9,7 +9,6 @@ import re
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -34,7 +33,7 @@ from .errors import ResumeBuildError
 from .resume.render import generate_pdf
 from .resume.tailor import build_resume, resume_json_path
 from .sources import SOURCES
-from .sources.base import age_hours, is_too_old
+from .sources.base import is_too_old
 
 console = Console()
 
@@ -803,7 +802,7 @@ class Pipeline:
         """Último recurso (sem orçamento): melhor currículo possível, mesmo abaixo da meta de adaptação."""
         from .resume.bullets import compose
         from .resume.library import best_match, adapt_for_job
-        from .resume.tailor import adaptation_context, stack_share
+        from .resume.tailor import adaptation_context
         ad = adaptation_context(self.profile, job.classification or {})
         job_stack = ad.get("job_stack") or []
         base, _ = best_match(self.db, self.profile, job, need_override=0.0)
@@ -836,7 +835,6 @@ class Pipeline:
         1) descrição idêntica ou mesma empresa+título: serve direto.
         2) qualquer currículo recente do mesmo nível: só se JÁ atingir a meta de adaptação à stack desta vaga
            (mesma métrica exigida de um currículo novo, então não há perda de qualidade)."""
-        from .resume.tailor import adaptation_context, stack_share, seniority_bucket
 
         def load(path: str) -> dict | None:
             from .resume.library import _load

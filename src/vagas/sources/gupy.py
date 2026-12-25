@@ -13,7 +13,7 @@ from .. import humanize as h
 from ..browser import Browser, Page
 from ..config import Search
 from ..db import Job
-from .base import Found, Source, clean, first_text
+from .base import Found, Source, first_text
 
 console = Console()
 

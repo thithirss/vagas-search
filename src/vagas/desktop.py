@@ -22,7 +22,6 @@ import os
 import threading
 import time
 import uuid
-from pathlib import Path
 
 from .config import DATA_DIR
 

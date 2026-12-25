@@ -392,7 +392,7 @@ class LinkedInExternalApplier(Applier):
             ext = plausible_external_url(self._find_external_link(page))
             opened = [p for p in page.context.pages if p not in before]
             if ext:
-                console.print(f"[dim]  link externo achado no diálogo depois do clique[/]")
+                console.print("[dim]  link externo achado no diálogo depois do clique[/]")
                 for p in opened:
                     p.close()
             elif opened:

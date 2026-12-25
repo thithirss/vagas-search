@@ -12,7 +12,6 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from .. import humanize as h
 from ..browser import Browser, Page
 from ..config import Search
 from ..db import Job

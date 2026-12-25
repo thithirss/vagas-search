@@ -10,7 +10,7 @@ from .. import humanize as h
 from ..browser import Browser, Page
 from ..config import Search
 from ..db import Job
-from .base import Found, Source, clean, first_text, parse_posted
+from .base import Found, Source, first_text, parse_posted
 
 console = Console()
 
@@ -88,7 +88,7 @@ class IndeedSource(Source):
                 if re.search(r"não encontrou|did not match|nenhum resultado|0 vagas", txt, re.I):
                     if p == 0 and remote_style == "attr" and s.remote_only:
                         remote_style = "location"     # tenta l=Remoto se o atributo não funcionar
-                        console.print(f"[dim]indeed: sem resultados com filtro remoto por atributo; tentando l=Remoto[/]")
+                        console.print("[dim]indeed: sem resultados com filtro remoto por atributo; tentando l=Remoto[/]")
                         url = self.search_url(s, 0, remote_style)
                         if not browser.goto(page, url):
                             break

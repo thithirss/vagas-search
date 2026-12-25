@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from rich.console import Console
 
 from . import forms, humanize as h, mailbox
-from .browser import Browser, Page
+from .browser import Page
 from .db import DB, Job
 
 console = Console()
