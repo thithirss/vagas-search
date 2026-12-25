@@ -5,7 +5,6 @@ import json
 import mimetypes
 import os
 import re
-import sqlite3
 import subprocess
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta

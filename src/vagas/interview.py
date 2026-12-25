@@ -412,7 +412,7 @@ def update(db, iid: int, fields: dict) -> None:
 
 def prep_models(settings) -> dict:
     """Modelos oferecidos na tela, com custo ESTIMADO por preparação (preço oficial × tokens típicos) e o saldo do mês."""
-    from .budget import Budget, price
+    from .budget import price
     from .nextsteps import PREP_EST_IN, PREP_EST_OUT
     l = settings.llm
     out = []
