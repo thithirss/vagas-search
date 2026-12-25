@@ -66,6 +66,13 @@ Validação local sem chamadas reais à API:
 .\.venv\Scripts\python.exe -m unittest tests.test_intelligence tests.test_form_intelligence -v
 ```
 
+Suíte completa:
+
+```powershell
+.\.venv\Scripts\pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
 ## Fit Cultural da Gupy (automático, sem IA)
 
 Muitas vagas da Gupy pedem um **teste de Fit Cultural**: 10 questões, cada uma com 4 frases para ordenar de 1 (mais
